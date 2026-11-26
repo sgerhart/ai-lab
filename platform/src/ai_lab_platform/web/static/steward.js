@@ -558,8 +558,8 @@
     });
 
     // Update dialogue header title / subtitle
-    const dialogueTitle = document.getElementById("cockpit-dialogue-title");
-    const dialogueSub = document.getElementById("cockpit-dialogue-sub");
+    const dialogueTitle = document.getElementById("steward-dialogue-title") || document.getElementById("cockpit-dialogue-title");
+    const dialogueSub = document.getElementById("steward-dialogue-sub") || document.getElementById("cockpit-dialogue-sub");
     if (dialogueTitle) {
       dialogueTitle.textContent = "Chief of Staff Dialogue — " + (goal.title || "Sentinel");
     }
@@ -730,16 +730,16 @@
           card.appendChild(telemetry);
 
           titleGroup.style.cursor = "pointer";
-          titleGroup.title = "Click to open dialogue in Chief of Staff Cockpit";
+          titleGroup.title = "Click to open dialogue in Chief of Staff";
           titleGroup.addEventListener("click", function () {
-            switchTab("cockpit");
+            switchTab("chat");
             openSentinelDialogue(goal);
           });
 
           teleItem.style.cursor = "pointer";
-          teleItem.title = "Click to open dialogue in Chief of Staff Cockpit";
+          teleItem.title = "Click to open dialogue in Chief of Staff";
           teleItem.addEventListener("click", function () {
-            switchTab("cockpit");
+            switchTab("chat");
             openSentinelDialogue(goal);
           });
 
@@ -748,7 +748,7 @@
           actions.className = "fleet-card-actions";
 
           const dialogueBtn = textButton("💬 Open Dialogue", function () {
-            switchTab("cockpit");
+            switchTab("chat");
             openSentinelDialogue(goal);
           }, "btn-fleet-wake");
           actions.appendChild(dialogueBtn);
@@ -1253,6 +1253,42 @@
     currentMessages.push(tempMsg);
     renderMessages(currentMessages);
 
+    // Check if message is a client-side action tray command
+    const cardResponse = handleCardCommand(content);
+    if (cardResponse) {
+      setThinkingState(false);
+      const assistantMsg = {
+        role: "assistant",
+        content: cardResponse,
+        created_at: new Date().toISOString(),
+      };
+      currentMessages.push(assistantMsg);
+      renderMessages(currentMessages);
+
+      const convPromise = activeConvId
+        ? Promise.resolve(activeConvId)
+        : fetch("/v1/conversations", {
+            method: "POST",
+            headers: headers(),
+            body: JSON.stringify({ agent: "personal", title: content.slice(0, 48) }),
+          }).then(readJson).then(function (c) { activeConvId = c.id; return c.id; });
+
+      convPromise.then(function (cid) {
+        fetch("/v1/conversations/" + encodeURIComponent(cid) + "/messages", {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({ role: "user", content: content }),
+        }).then(function () {
+          fetch("/v1/conversations/" + encodeURIComponent(cid) + "/messages", {
+            method: "POST",
+            headers: headers(),
+            body: JSON.stringify({ role: "assistant", content: cardResponse }),
+          });
+        });
+      }).catch(function () {});
+      return;
+    }
+
     // Ensure conversation exists
     const convPromise = activeConvId
       ? Promise.resolve(activeConvId)
@@ -1412,11 +1448,21 @@
     }
     if (unreadEl && inboxLabel.messages_unread != null) {
       unreadEl.textContent = Number(inboxLabel.messages_unread).toLocaleString();
+      const starting = 20211;
+      const current = inboxLabel.messages_unread;
+      const swept = Math.max(0, starting - current);
+      const pct = Math.min(100, Math.max(0, Math.round((swept / starting) * 100)));
       if (burndownEl) {
-        burndownEl.textContent = Number(inboxLabel.messages_unread).toLocaleString() + " → 500 Target";
+        burndownEl.textContent = "Down from " + Number(starting).toLocaleString() + " · " + Number(swept).toLocaleString() + " swept";
       }
-    }
-    if (meterEl && s.messages_total && inboxLabel.messages_total) {
+      const burndownPctEl = document.getElementById("burndown-pct-label");
+      if (burndownPctEl) {
+        burndownPctEl.textContent = pct + "% Cleared (" + Number(swept).toLocaleString() + " swept)";
+      }
+      if (meterEl) {
+        meterEl.style.width = pct + "%";
+      }
+    } else if (meterEl && s.messages_total && inboxLabel.messages_total) {
       const pct = Math.min(100, Math.round((inboxLabel.messages_total / s.messages_total) * 100));
       meterEl.style.width = pct + "%";
     }
@@ -1459,6 +1505,7 @@
       item.title = "Click to open dialogue for " + (g.title || "Sentinel");
 
       item.addEventListener("click", function () {
+        switchTab("chat");
         openSentinelDialogue(g);
       });
 
@@ -1866,6 +1913,8 @@
   }
 
   function load() {
+    initActionTray();
+    initGuardrailsAccordion();
     loadAutonomyMode();
     loadMailboxRadar();
     loadEmailPolicy();
@@ -2109,8 +2158,288 @@
     });
   }
 
+  const CARD_NAME_MAP = {
+    "burndown": "action-card-burndown",
+    "rapid burndown": "action-card-burndown",
+    "ci": "action-card-ci",
+    "ci failure": "action-card-ci",
+    "ci pipeline": "action-card-ci",
+    "repo-validation": "action-card-ci",
+    "coding assistant": "action-card-ci",
+    "retail": "action-card-retail",
+    "promotions": "action-card-retail",
+    "promo": "action-card-retail",
+    "stale promotions": "action-card-retail",
+    "school": "action-card-school",
+    "ella": "action-card-school",
+    "caroline": "action-card-school",
+    "securly": "action-card-school",
+    "social": "action-card-social",
+    "linkedin": "action-card-social",
+    "misaddressed": "action-card-misaddressed",
+    "shawn": "action-card-misaddressed",
+    "gerhart": "action-card-misaddressed",
+  };
+
+  function getDismissedCardIds() {
+    try {
+      return JSON.parse(localStorage.getItem("steward_dismissed_cards") || "[]");
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function saveDismissedCardId(cardId) {
+    const list = getDismissedCardIds();
+    if (list.indexOf(cardId) === -1) {
+      list.push(cardId);
+      try {
+        localStorage.setItem("steward_dismissed_cards", JSON.stringify(list));
+      } catch (_) {}
+    }
+  }
+
+  function dismissCard(cardId, animate) {
+    const card = document.getElementById(cardId);
+    if (!card) return;
+    saveDismissedCardId(cardId);
+    if (animate) {
+      card.classList.add("card-dismissed");
+      setTimeout(function () {
+        card.style.display = "none";
+        updateTrayPendingCounter();
+      }, 250);
+    } else {
+      card.style.display = "none";
+      updateTrayPendingCounter();
+    }
+  }
+
+  function restoreDismissedCards() {
+    try {
+      localStorage.removeItem("steward_dismissed_cards");
+    } catch (_) {}
+    const cards = document.querySelectorAll(".action-card");
+    cards.forEach(function (card) {
+      card.style.display = "";
+      card.classList.remove("card-dismissed");
+    });
+    updateTrayPendingCounter();
+  }
+
+  function updateTrayPendingCounter() {
+    const container = document.getElementById("action-tray-cards");
+    const tray = document.getElementById("cockpit-action-tray");
+    if (!container || !tray) return;
+
+    const allCards = Array.from(container.querySelectorAll(".action-card"));
+    const visibleCards = allCards.filter(function (c) {
+      return c.style.display !== "none" && !c.classList.contains("card-dismissed");
+    });
+    const pendingCards = visibleCards.filter(function (c) {
+      return !c.classList.contains("card-completed");
+    });
+
+    const counterEl = document.getElementById("action-pending-text");
+    if (counterEl) {
+      if (pendingCards.length === 0) {
+        counterEl.textContent = "ALL CLEAR · 0 PENDING";
+      } else {
+        counterEl.textContent = pendingCards.length + " ACTION" + (pendingCards.length > 1 ? "S" : "") + " PENDING";
+      }
+    }
+
+    const toggleBtn = document.getElementById("btn-tray-toggle");
+    if (toggleBtn) {
+      const isCollapsed = tray.classList.contains("tray-collapsed");
+      if (isCollapsed) {
+        toggleBtn.textContent = "▸ Expand Tray (" + pendingCards.length + ")";
+      } else {
+        toggleBtn.textContent = "▾ Collapse Tray";
+      }
+    }
+
+    let emptyBanner = container.querySelector(".tray-all-done-banner");
+    if (visibleCards.length === 0) {
+      if (!emptyBanner) {
+        emptyBanner = document.createElement("div");
+        emptyBanner.className = "tray-all-done-banner";
+
+        const titleSpan = document.createElement("span");
+        titleSpan.textContent = "✓ Daily Decision Tray Clear — All actions executed or dismissed.";
+        emptyBanner.appendChild(titleSpan);
+
+        const restoreBtn = document.createElement("button");
+        restoreBtn.type = "button";
+        restoreBtn.textContent = "↺ Restore Dismissed Cards";
+        restoreBtn.addEventListener("click", function () {
+          restoreDismissedCards();
+        });
+        emptyBanner.appendChild(restoreBtn);
+
+        container.appendChild(emptyBanner);
+      }
+    } else if (emptyBanner) {
+      emptyBanner.remove();
+    }
+  }
+
+  function initActionTray() {
+    const tray = document.getElementById("cockpit-action-tray");
+    const container = document.getElementById("action-tray-cards");
+    if (!tray || !container) return;
+
+    try {
+      const isCollapsed = localStorage.getItem("steward_tray_collapsed") === "true";
+      if (isCollapsed) {
+        tray.classList.add("tray-collapsed");
+      }
+    } catch (_) {}
+
+    const toggleBtn = document.getElementById("btn-tray-toggle");
+    if (toggleBtn && !toggleBtn.dataset.wired) {
+      toggleBtn.dataset.wired = "true";
+      toggleBtn.addEventListener("click", function () {
+        const isCollapsed = tray.classList.toggle("tray-collapsed");
+        try {
+          localStorage.setItem("steward_tray_collapsed", isCollapsed ? "true" : "false");
+        } catch (_) {}
+        updateTrayPendingCounter();
+      });
+    }
+
+    const dismissedIds = getDismissedCardIds();
+    const cards = container.querySelectorAll(".action-card");
+    cards.forEach(function (card) {
+      const top = card.querySelector(".action-card-top");
+      if (top && !top.querySelector(".btn-card-dismiss")) {
+        const dismissBtn = document.createElement("button");
+        dismissBtn.type = "button";
+        dismissBtn.className = "btn-card-dismiss";
+        dismissBtn.title = "Dismiss this action";
+        dismissBtn.setAttribute("aria-label", "Dismiss action");
+        dismissBtn.textContent = "✕";
+        dismissBtn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          dismissCard(card.id, true);
+        });
+        top.appendChild(dismissBtn);
+      }
+
+      if (dismissedIds.indexOf(card.id) !== -1) {
+        card.style.display = "none";
+      }
+    });
+
+    updateTrayPendingCounter();
+  }
+
+  function initGuardrailsAccordion() {
+    const toggleBtn = document.getElementById("guardrails-toggle-btn");
+    const section = document.getElementById("cockpit-guardrails-section");
+    const caret = document.getElementById("guardrails-caret");
+    if (!toggleBtn || !section) return;
+
+    let isCollapsed = true;
+    try {
+      const saved = localStorage.getItem("steward_guardrails_collapsed");
+      if (saved !== null) {
+        isCollapsed = saved === "true";
+      }
+    } catch (_) {}
+
+    if (isCollapsed) {
+      section.classList.add("guardrails-collapsed");
+      if (caret) caret.textContent = "▸";
+    } else {
+      section.classList.remove("guardrails-collapsed");
+      if (caret) caret.textContent = "▾";
+    }
+
+    if (!toggleBtn.dataset.wired) {
+      toggleBtn.dataset.wired = "true";
+      toggleBtn.addEventListener("click", function () {
+        const col = section.classList.toggle("guardrails-collapsed");
+        if (caret) caret.textContent = col ? "▸" : "▾";
+        try {
+          localStorage.setItem("steward_guardrails_collapsed", col ? "true" : "false");
+        } catch (_) {}
+      });
+    }
+  }
+
+  function handleCardCommand(msgText) {
+    const lower = (msgText || "").toLowerCase().trim();
+    if (!lower) return null;
+
+    if (lower.includes("restore cards") || lower.includes("restore action") || lower.includes("reset tray") || lower.includes("unhide cards")) {
+      restoreDismissedCards();
+      return "✓ Restored all dismissed cards to your Daily Action Tray.";
+    }
+
+    if (lower.includes("clear tray") || lower.includes("clear the tray") || lower.includes("dismiss all cards") || lower.includes("clear action tray") || lower.includes("hide all cards")) {
+      const cards = document.querySelectorAll(".action-card");
+      let count = 0;
+      cards.forEach(function (c) {
+        if (!c.classList.contains("card-dismissed") && c.style.display !== "none") {
+          dismissCard(c.id, false);
+          count++;
+        }
+      });
+      updateTrayPendingCounter();
+      return "✓ Cleared " + count + " items from the Daily Decision Tray.";
+    }
+
+    const isDismissIntent = (
+      lower.startsWith("dismiss ") ||
+      lower.startsWith("remove ") ||
+      lower.startsWith("hide ") ||
+      lower.startsWith("delete ") ||
+      lower.includes("dismiss the ") ||
+      lower.includes("remove the ") ||
+      lower.includes("hide the ")
+    );
+
+    if (isDismissIntent) {
+      for (const [keyword, cardId] of Object.entries(CARD_NAME_MAP)) {
+        if (lower.includes(keyword)) {
+          const cardEl = document.getElementById(cardId);
+          if (cardEl) {
+            const h4 = cardEl.querySelector("h4");
+            const cardTitle = h4 ? h4.textContent : keyword;
+            dismissCard(cardId, true);
+            return "✓ Dismissed **" + cardTitle + "** from your Daily Action Tray.";
+          }
+        }
+      }
+    }
+
+    if (lower.includes("collapse tray") || lower.includes("hide tray") || lower.includes("minimize tray")) {
+      const tray = document.getElementById("cockpit-action-tray");
+      if (tray) {
+        tray.classList.add("tray-collapsed");
+        try { localStorage.setItem("steward_tray_collapsed", "true"); } catch (_) {}
+        updateTrayPendingCounter();
+        return "✓ Collapsed the Daily Action Tray. Chief of Staff dialogue expanded to full height.";
+      }
+    }
+
+    if (lower.includes("expand tray") || lower.includes("show tray") || lower.includes("open tray")) {
+      const tray = document.getElementById("cockpit-action-tray");
+      if (tray) {
+        tray.classList.remove("tray-collapsed");
+        try { localStorage.setItem("steward_tray_collapsed", "false"); } catch (_) {}
+        updateTrayPendingCounter();
+        return "✓ Expanded the Daily Action Tray.";
+      }
+    }
+
+    return null;
+  }
+
   function addCardCollapseToggle(card) {
     if (!card) return;
+    updateTrayPendingCounter();
     const top = card.querySelector(".action-card-top");
     if (top && !top.querySelector(".btn-card-collapse")) {
       const colBtn = document.createElement("button");
@@ -2140,6 +2469,19 @@
       btnCi.disabled = true;
       sendMessage("Dispatch coding assistant to investigate the failed repo-validation run in a worktree");
     });
+  }
+
+  function decodeEntities(str) {
+    if (!str || typeof str !== "string") return "";
+    return str
+      .replace(/&#39;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&#(\d+);/g, function (_, dec) {
+        return String.fromCharCode(parseInt(dec, 10));
+      });
   }
 
   function renderSweepReceipt(card, count, snippets, action) {
@@ -2181,7 +2523,7 @@
       list.className = "sweep-audit-list";
       snippets.slice(0, 5).forEach(function (snip) {
         const li = document.createElement("li");
-        li.textContent = snip;
+        li.textContent = decodeEntities(snip);
         list.appendChild(li);
       });
       bodyWrap.appendChild(list);
@@ -2393,7 +2735,7 @@
 
           loadActivity();
 
-          const snippetItems = (res.sample_snippets || []).map(function (s) { return "- " + s; }).join("\n");
+          const snippetItems = (res.sample_snippets || []).map(function (s) { return "- " + decodeEntities(s); }).join("\n");
           const receiptMsg = "### 🧹 Gmail Sweep Receipt\n" +
             "**Action:** Moved **" + count + " promotional threads** (`" + promoQuery + "`) to Gmail Trash.\n" +
             "**Whitelisted & Protected:** Humble Bundle, Eero, Experian, Marriott are preserved.\n" +
@@ -2460,7 +2802,7 @@
 
           loadActivity();
 
-          const snippetItems = (res.sample_snippets || []).map(function (s) { return "- " + s; }).join("\n");
+          const snippetItems = (res.sample_snippets || []).map(function (s) { return "- " + decodeEntities(s); }).join("\n");
           const receiptMsg = "### 📁 Gmail Archive Receipt\n" +
             "**Action:** Archived **" + count + " LinkedIn threads** (`" + socialQuery + "`) to All Mail.\n" +
             "**Destination:** Cleared from Primary Inbox, preserved in All Mail archive.\n" +
@@ -2512,7 +2854,7 @@
 
           loadActivity();
 
-          const snippetItems = (res.sample_snippets || []).map(function (s) { return "- " + s; }).join("\n");
+          const snippetItems = (res.sample_snippets || []).map(function (s) { return "- " + decodeEntities(s); }).join("\n");
           const receiptMsg = "### 👤 Misaddressed Mail Triage Receipt\n" +
             "**Action:** Archived **" + count + " stray threads** (`" + misaddressedQuery + "`) to All Mail.\n" +
             "**Destination:** Cleared from Primary Inbox, safely archived in All Mail.\n" +
@@ -2612,6 +2954,47 @@
     btnEditGuardrails.addEventListener("click", function () {
       guardrailsDrawerOverlay.hidden = false;
       renderGuardrailsDrawer(currentPolicy);
+    });
+  }
+
+  const btnEditGuardrailsBento = document.getElementById("btn-edit-guardrails-bento");
+  if (btnEditGuardrailsBento && guardrailsDrawerOverlay) {
+    btnEditGuardrailsBento.addEventListener("click", function () {
+      guardrailsDrawerOverlay.hidden = false;
+      renderGuardrailsDrawer(currentPolicy);
+    });
+  }
+
+  const btnDashToChat = document.getElementById("btn-dash-to-chat");
+  if (btnDashToChat) {
+    btnDashToChat.addEventListener("click", function () {
+      switchTab("chat");
+    });
+  }
+
+  const btnChatToDash = document.getElementById("btn-chat-to-dash");
+  if (btnChatToDash) {
+    btnChatToDash.addEventListener("click", function () {
+      switchTab("cockpit");
+    });
+  }
+
+  const btnViewAllWatches = document.getElementById("btn-view-all-watches");
+  if (btnViewAllWatches) {
+    btnViewAllWatches.addEventListener("click", function () {
+      switchTab("watches");
+    });
+  }
+
+  const btnRefreshMailbox = document.getElementById("btn-refresh-mailbox");
+  if (btnRefreshMailbox) {
+    btnRefreshMailbox.addEventListener("click", function () {
+      btnRefreshMailbox.textContent = "↻ Refreshing...";
+      btnRefreshMailbox.disabled = true;
+      loadMailboxRadar().then(function () {
+        btnRefreshMailbox.textContent = "↻ Refresh Mailbox";
+        btnRefreshMailbox.disabled = false;
+      });
     });
   }
   if (btnCloseGuardrailsDrawer && guardrailsDrawerOverlay) {

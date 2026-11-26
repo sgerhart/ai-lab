@@ -12,7 +12,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="/static/chrome.css">
-  <link rel="stylesheet" href="/static/steward.css?v=10">
+  <link rel="stylesheet" href="/static/steward.css?v=13">
   <style>
     html {
       color-scheme: dark;
@@ -87,264 +87,286 @@
     <nav class="steward-tabs" role="tablist" aria-label="Steward Desk Modes">
       <button type="button" class="steward-tab active" data-tab="cockpit" role="tab" aria-selected="true"
         id="steward-tab-cockpit">
-        <span class="tab-icon">⚡</span> Executive Cockpit
+        <span class="tab-icon">📊</span> Dashboard
       </button>
       <button type="button" class="steward-tab" data-tab="chat" role="tab" aria-selected="false"
         id="steward-tab-chat">
-        <span class="tab-icon">💬</span> Full Dialogue
+        <span class="tab-icon">💬</span> Chief of Staff
       </button>
       <button type="button" class="steward-tab" data-tab="watches" role="tab" aria-selected="false"
         id="steward-tab-watches">
-        <span class="tab-icon">🛡️</span> Standing Watches <span class="tab-count" id="steward-tab-count">0</span>
+        <span class="tab-icon">🛡️</span> Sentinels &amp; Watches <span class="tab-count" id="steward-tab-count">0</span>
       </button>
       <button type="button" class="steward-tab" data-tab="feed" role="tab" aria-selected="false" id="steward-tab-feed">
-        <span class="tab-icon">📋</span> Intelligence Feed
+        <span class="tab-icon">📜</span> Activity Log
       </button>
     </nav>
 
-    <!-- View 0: Flagship Executive Cockpit (Unified Bento Surface) -->
+    <!-- View 0: Executive Dashboard (Dedicated Email & Operations Radar) -->
     <section class="steward-view" id="steward-view-cockpit" role="tabpanel" aria-labelledby="steward-tab-cockpit">
-      <div class="cockpit-grid">
-        
-        <!-- Left Column: Unified Executive Overview (Clean & Borderless) -->
-        <aside class="executive-overview">
-          
-          <!-- Section 1: Mailbox Status -->
-          <div class="overview-section">
-            <div class="overview-section-header">
-              <span class="overview-title">📬 Mailbox Pulse</span>
-              <span class="overview-meta" id="radar-email-badge">sgerhart@gmail.com</span>
-            </div>
-            
-            <div class="pulse-stats-row">
-              <div class="pulse-stat">
-                <span class="pulse-number text-amber" id="cockpit-stat-unread">27,020</span>
-                <span class="pulse-caption">Inbox Unread</span>
-              </div>
-              <div class="pulse-stat-divider"></div>
-              <div class="pulse-stat">
-                <span class="pulse-number" id="cockpit-stat-inbox">28,559</span>
-                <span class="pulse-caption">Primary Total</span>
-              </div>
-              <div class="pulse-stat-divider"></div>
-              <div class="pulse-stat">
-                <span class="pulse-number text-muted" id="cockpit-stat-total">43,759</span>
-                <span class="pulse-caption">Account Total</span>
-              </div>
-            </div>
+      <div class="dashboard-shell">
 
-            <!-- Single Minimal Gradient Meter -->
-            <div class="overview-meter-track">
-              <div class="overview-meter-fill" id="radar-meter-inbox" style="width: 94%;"></div>
+        <!-- 1. Dashboard Hero Header -->
+        <header class="dashboard-hero">
+          <div class="dashboard-hero-content">
+            <div class="sentinel-hero-badge"><span class="beacon-dot"></span> LIVE OPERATIONS RADAR</div>
+            <h2>Executive Operations &amp; Mailbox Dashboard</h2>
+            <p class="dashboard-hero-sub">
+              Mailbox pulse for <strong id="radar-email-badge">sgerhart@gmail.com</strong>, proactive daily action tray, and autonomous background fleet.
+            </p>
+          </div>
+          <div class="dashboard-hero-actions">
+            <button type="button" class="btn-dashboard-action" id="btn-cockpit-wake" title="Trigger immediate sentinel wake">
+              ⚡ Wake Sentinels
+            </button>
+            <button type="button" class="btn-dashboard-action" id="btn-edit-guardrails" title="Configure whitelists & rules">
+              ⚙️ Manage Rules
+            </button>
+            <button type="button" class="btn-dashboard-action btn-dashboard-primary" id="btn-dash-to-chat" title="Open full dialogue">
+              💬 Open Chief of Staff
+            </button>
+          </div>
+        </header>
+
+        <!-- 2. Live Mailbox KPI Metrics -->
+        <div class="dashboard-kpi-grid">
+          <div class="kpi-card kpi-unread">
+            <div class="kpi-top">
+              <span class="kpi-label">INBOX UNREAD</span>
+              <span class="kpi-badge badge-green">▼ 70.5% Swept</span>
+            </div>
+            <div class="kpi-value text-amber" id="cockpit-stat-unread">5,967</div>
+            <div class="kpi-foot">
+              <span class="kpi-sub" id="cockpit-burndown-target">Down from 20,211 · 14,244 swept</span>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">PRIMARY INBOX</span>
+              <span class="kpi-badge badge-neutral">Active Threads</span>
+            </div>
+            <div class="kpi-value" id="cockpit-stat-inbox">7,316</div>
+            <div class="kpi-foot">
+              <span class="kpi-sub">5,845 unread threads</span>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">TOTAL MAILBOX</span>
+              <span class="kpi-badge badge-neutral">All Folders</span>
+            </div>
+            <div class="kpi-value text-muted" id="cockpit-stat-total">24,399</div>
+            <div class="kpi-foot">
+              <span class="kpi-sub">22,086 in 30d Trash</span>
+            </div>
+          </div>
+
+          <div class="kpi-card kpi-vip">
+            <div class="kpi-top">
+              <span class="kpi-label">VIP SAFE ZONE</span>
+              <span class="kpi-badge badge-emerald">100% Protected</span>
+            </div>
+            <div class="kpi-value text-emerald">Active</div>
+            <div class="kpi-foot">
+              <span class="kpi-sub">School alerts, Cameras, Ameriprise, GitHub</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Category Distribution Bar & Backlog Telemetry -->
+        <div class="dashboard-category-panel">
+          <div class="category-panel-header">
+            <div>
+              <span class="category-panel-title">📊 Inbox Composition &amp; Protection Status</span>
+              <span class="category-panel-sub">Real-time distribution of the remaining unread inbox</span>
             </div>
             <div class="burndown-meter-label">
-              <span>Backlog Burn</span>
-              <span id="cockpit-burndown-target">26,956 → 500 Target</span>
-            </div>
-
-            <!-- Clean Borderless Noise Rows -->
-            <ul class="overview-noise-list">
-              <li>
-                <span class="noise-label"><span class="dot dot-red"></span> GitHub CI Runs</span>
-                <span class="noise-count">~620</span>
-              </li>
-              <li>
-                <span class="noise-label"><span class="dot dot-purple"></span> Retail &amp; Newsletters</span>
-                <span class="noise-count">~14.2k</span>
-              </li>
-              <li>
-                <span class="noise-label"><span class="dot dot-rose"></span> Political Solicitations</span>
-                <span class="noise-tag tag-rose">Auto-Trash</span>
-              </li>
-              <li>
-                <span class="noise-label"><span class="dot dot-emerald"></span> Family &amp; School Alerts</span>
-                <span class="noise-tag tag-emerald">Protected</span>
-              </li>
-            </ul>
-          </div>
-
-          <div class="overview-separator"></div>
-
-          <!-- Section 2: Active Sentinels -->
-          <div class="overview-section">
-            <div class="overview-section-header">
-              <span class="overview-title">🛡️ Active Sentinels</span>
-              <button type="button" class="btn-text-action" id="btn-cockpit-wake" title="Trigger immediate sentinel wake">⚡ Wake Now</button>
-            </div>
-            <div class="sentinel-beacon" id="cockpit-sentinel-list">
-              <div class="beacon-row">
-                <span class="beacon-dot"></span>
-                <div class="beacon-body">
-                  <strong>Morning Inbox Sentinel</strong>
-                  <span class="beacon-meta">Daily at 8:00 AM · Stats, unread triage &amp; anomalies</span>
-                </div>
-              </div>
+              <span id="burndown-pct-label">70.5% Cleared</span>
             </div>
           </div>
-
-          <div class="overview-separator"></div>
-
-          <!-- Section 3: Memory Vault Guardrails & Whitelists -->
-          <div class="overview-section" id="cockpit-guardrails-section">
-            <div class="overview-section-header">
-              <span class="overview-title">🧠 Executive Guardrails</span>
-              <div class="overview-header-actions">
-                <span class="overview-meta" id="guardrails-vault-status">Vault Synced</span>
-                <button type="button" class="btn-text-action" id="btn-edit-guardrails" title="Configure whitelists & rules">⚙️ Manage Rules</button>
-              </div>
+          <div class="overview-meter-track">
+            <div class="overview-meter-fill" id="radar-meter-inbox" style="width: 70.5%;"></div>
+          </div>
+          <div class="category-chips-row">
+            <div class="category-chip">
+              <span class="chip-dot dot-purple"></span>
+              <strong>Updates &amp; Statements:</strong> ~5,200 <span class="chip-muted">(delivery tracking, newsletters, statements)</span>
             </div>
-            <div id="cockpit-guardrails-container" class="guardrails-container">
-              <!-- Rendered dynamically by JS with interactive tags and modification controls -->
+            <div class="category-chip">
+              <span class="chip-dot dot-emerald"></span>
+              <strong>Personal &amp; Cameras:</strong> 176 <span class="chip-muted">(Basement Door, family, direct mail)</span>
+            </div>
+            <div class="category-chip">
+              <span class="chip-dot dot-amber"></span>
+              <strong>Recent Promos (&lt;2d):</strong> 127 <span class="chip-muted">(fresh retail; stale &gt;2d is 0)</span>
+            </div>
+            <div class="category-chip">
+              <span class="chip-dot dot-cyan"></span>
+              <strong>GitHub Notifications:</strong> 14 <span class="chip-muted">(strictly protected &amp; untouched)</span>
             </div>
           </div>
+        </div>
 
-        </aside>
-
-        <!-- Right Column: Decision Tray & Conversation Canvas -->
-        <div class="cockpit-canvas">
-
-          <!-- 1. Hero: Daily Decision & Action Tray -->
-          <section class="action-tray" id="cockpit-action-tray">
-            <div class="action-tray-header">
-              <div>
-                <div class="action-tray-pill"><span class="pill-dot"></span> PROACTIVE TRIAGE READY</div>
-                <h3>Daily Decision &amp; Action Tray</h3>
-                <p class="action-tray-sub">Synthesized from latest Morning Sentinel wake. Authorize with one click.</p>
-              </div>
-              <div class="action-tray-actions">
-                <button type="button" class="btn-burndown-quick" id="btn-burndown-quick" title="Autonomous rapid burndown across stale promos, social alerts, and direct trash">
-                  🔥 Rapid Burndown (1,000)
-                </button>
-                <button type="button" class="btn-authorize-all" id="btn-authorize-all">
-                  ⚡ Authorize All Bundles
-                </button>
-              </div>
+        <!-- 4. Daily Decision & Action Tray (Full-Width Bento) -->
+        <section class="action-tray" id="cockpit-action-tray">
+          <div class="action-tray-header">
+            <div>
+              <div class="action-tray-pill" id="action-tray-pill"><span class="pill-dot"></span> <span id="action-pending-text">PROACTIVE TRIAGE READY</span></div>
+              <h3>Daily Decision &amp; Action Tray</h3>
+              <p class="action-tray-sub">Synthesized from latest Morning Sentinel wake. Authorize with one click or dismiss.</p>
             </div>
-
-            <div class="action-tray-cards" id="action-tray-cards">
-              <!-- Action Card 0: Autonomous Backlog Burndown -->
-              <div class="action-card card-burndown" id="action-card-burndown">
-                <div class="action-card-top">
-                  <span class="badge-burndown">🔥 AUTONOMOUS BURNDOWN</span>
-                  <span class="card-meta" id="burndown-card-meta">Target: &lt;500</span>
-                </div>
-                <h4>Autonomous Backlog Burndown</h4>
-                <p>High-speed parallel sweep across stale promos (&gt;2d), LinkedIn alerts, social noise, and direct trash until unread drops toward target (&lt;500).</p>
-                <button type="button" class="btn-action-primary btn-burndown" id="btn-action-burndown">
-                  ⚡ Rapid Burndown (Sweep 1,000)
-                </button>
-              </div>
-              <!-- Action Card 1: CI Pipeline Fix -->
-              <div class="action-card card-urgent" id="action-card-ci">
-                <div class="action-card-top">
-                  <span class="badge-urgent">URGENT · LAB</span>
-                  <span class="card-meta">5 failed runs</span>
-                </div>
-                <h4>CI Failure: repo-validation</h4>
-                <p>GitHub notifications on <code>sgerhart/ai-lab</code> (main branch). Worktree dispatch recommended.</p>
-                <button type="button" class="btn-action-primary" id="btn-action-ci">
-                  🛠️ Dispatch Coding Assistant
-                </button>
-              </div>
-
-              <!-- Action Card 2: Batch Trash Stale Retail -->
-              <div class="action-card card-sweep" id="action-card-retail">
-                <div class="action-card-top">
-                  <span class="badge-sweep">SWEEP · CLEANUP</span>
-                  <span class="card-meta">50 threads</span>
-                </div>
-                <h4>Sweep Stale Promotions</h4>
-                <p>Clean non-whitelisted promos older than 2 days. Keeps Humble Bundle, Eero, Experian, &amp; Marriott.</p>
-                <button type="button" class="btn-action-primary" id="btn-action-retail">
-                  🗑️ Sweep 50 Promos to Trash
-                </button>
-              </div>
-
-              <!-- Action Card 3: School Reports Digest -->
-              <div class="action-card card-family" id="action-card-school">
-                <div class="action-card-top">
-                  <span class="badge-family">FAMILY · DIGEST</span>
-                  <span class="card-meta">Securly</span>
-                </div>
-                <h4>Ella &amp; Caroline Activity</h4>
-                <p>School activity alerts received today. Safe, routine report; protected from any cleanup rules.</p>
-                <button type="button" class="btn-action-primary" id="btn-action-school">
-                  📖 View School Digest
-                </button>
-              </div>
-
-              <!-- Action Card 4: Archive LinkedIn & Social Noise -->
-              <div class="action-card card-family" id="action-card-social">
-                <div class="action-card-top">
-                  <span class="badge-family">SOCIAL · ARCHIVE</span>
-                  <span class="card-meta" id="social-card-meta">100 threads</span>
-                </div>
-                <h4>Archive LinkedIn Alerts</h4>
-                <p>Bulk archive job alerts, connection digests &amp; updates. Clears Primary Inbox into All Mail archive.</p>
-                <button type="button" class="btn-action-primary" id="btn-action-social">
-                  📁 Archive 100 LinkedIn Alerts
-                </button>
-              </div>
-
-              <!-- Action Card 5: Misaddressed Mail Filter -->
-              <div class="action-card card-sweep" id="action-card-misaddressed">
-                <div class="action-card-top">
-                  <span class="badge-sweep">MISADDRESSED · ARCHIVE</span>
-                  <span class="card-meta" id="misaddressed-card-meta">S. Gerhart</span>
-                </div>
-                <h4>Misaddressed Mail Triage</h4>
-                <p>Archive stray emails sent to other individuals (e.g. Shawn Gerhart, realtor &amp; escrow alerts). Clears to All Mail.</p>
-                <button type="button" class="btn-action-primary" id="btn-action-misaddressed">
-                  👤 Filter Misaddressed Threads
-                </button>
-              </div>
-            </div>
-          </section>
-
-          <!-- 2. Chief of Staff Companion Stream -->
-          <section class="cockpit-chat-section">
-            <div class="cockpit-chat-header">
-              <div class="flex-align-center">
-                <span class="chat-header-icon">💬</span>
-                <div>
-                  <strong id="cockpit-dialogue-title">Chief of Staff Dialogue</strong>
-                  <span class="chat-header-sub" id="cockpit-dialogue-sub">Continuous memory vault sync · mac-mini private loop</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Messages Stream -->
-            <div class="cockpit-chat-messages" id="cockpit-chat-messages">
-              <!-- Replaces or mirrors messages -->
-            </div>
-
-            <!-- Thinking Banner with Live Step & Timer -->
-            <div class="steward-thinking" id="cockpit-thinking" hidden>
-              <div class="thinking-spinner"></div>
-              <div class="thinking-content">
-                <span class="thinking-main" id="cockpit-thinking-text">Waking Qwen 35B on mac-mini...</span>
-                <span class="thinking-sub" id="cockpit-thinking-sub">0s elapsed · mac-mini private loop</span>
-              </div>
-            </div>
-
-            <!-- Compact Glass Composer -->
-            <div class="cockpit-composer-bar">
-              <textarea id="cockpit-chat-input" rows="1" placeholder="Instruct Steward, approve an action, or speak your mind..."></textarea>
-              <button type="button" class="steward-send-btn" id="cockpit-send-btn" title="Send message" aria-label="Send">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                  <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
-                </svg>
+            <div class="action-tray-actions">
+              <button type="button" class="btn-tray-toggle" id="btn-tray-toggle" title="Toggle action tray view">
+                ▾ Collapse Tray
+              </button>
+              <button type="button" class="btn-burndown-quick" id="btn-burndown-quick" title="Autonomous rapid burndown across stale promos, social alerts, and direct trash">
+                🔥 Rapid Burndown (1,000)
+              </button>
+              <button type="button" class="btn-authorize-all" id="btn-authorize-all">
+                ⚡ Authorize All Bundles
               </button>
             </div>
-          </section>
+          </div>
+
+          <div class="action-tray-cards" id="action-tray-cards">
+            <!-- Action Card 0: Autonomous Backlog Burndown -->
+            <div class="action-card card-burndown" id="action-card-burndown">
+              <div class="action-card-top">
+                <span class="badge-burndown">🔥 AUTONOMOUS BURNDOWN</span>
+                <span class="card-meta" id="burndown-card-meta">Target: &lt;500</span>
+              </div>
+              <h4>Autonomous Backlog Burndown</h4>
+              <p>High-speed parallel sweep across stale promos (&gt;2d), LinkedIn alerts, social noise, and direct trash until unread drops toward target (&lt;500).</p>
+              <button type="button" class="btn-action-primary btn-burndown" id="btn-action-burndown">
+                ⚡ Rapid Burndown (Sweep 1,000)
+              </button>
+            </div>
+
+            <!-- Action Card 1: CI Pipeline Fix -->
+            <div class="action-card card-urgent" id="action-card-ci">
+              <div class="action-card-top">
+                <span class="badge-urgent">URGENT · LAB</span>
+                <span class="card-meta">5 failed runs</span>
+              </div>
+              <h4>CI Failure: repo-validation</h4>
+              <p>GitHub notifications on <code>sgerhart/ai-lab</code> (main branch). Worktree dispatch recommended.</p>
+              <button type="button" class="btn-action-primary" id="btn-action-ci">
+                🛠️ Dispatch Coding Assistant
+              </button>
+            </div>
+
+            <!-- Action Card 2: Batch Trash Stale Retail -->
+            <div class="action-card card-sweep" id="action-card-retail">
+              <div class="action-card-top">
+                <span class="badge-sweep">SWEEP · CLEANUP</span>
+                <span class="card-meta">50 threads</span>
+              </div>
+              <h4>Sweep Stale Promotions</h4>
+              <p>Clean non-whitelisted promos older than 2 days. Keeps Humble Bundle, Eero, Experian, &amp; Marriott.</p>
+              <button type="button" class="btn-action-primary" id="btn-action-retail">
+                🗑️ Sweep 50 Promos to Trash
+              </button>
+            </div>
+
+            <!-- Action Card 3: School Reports Digest -->
+            <div class="action-card card-family" id="action-card-school">
+              <div class="action-card-top">
+                <span class="badge-family">FAMILY · DIGEST</span>
+                <span class="card-meta">Securly</span>
+              </div>
+              <h4>Ella &amp; Caroline Activity</h4>
+              <p>School activity alerts received today. Safe, routine report; protected from any cleanup rules.</p>
+              <button type="button" class="btn-action-primary" id="btn-action-school">
+                📖 View School Digest
+              </button>
+            </div>
+
+            <!-- Action Card 4: Archive LinkedIn & Social Noise -->
+            <div class="action-card card-family" id="action-card-social">
+              <div class="action-card-top">
+                <span class="badge-family">SOCIAL · ARCHIVE</span>
+                <span class="card-meta" id="social-card-meta">100 threads</span>
+              </div>
+              <h4>Archive LinkedIn Alerts</h4>
+              <p>Bulk archive job alerts, connection digests &amp; updates. Clears Primary Inbox into All Mail archive.</p>
+              <button type="button" class="btn-action-primary" id="btn-action-social">
+                📁 Archive 100 LinkedIn Alerts
+              </button>
+            </div>
+
+            <!-- Action Card 5: Misaddressed Mail Filter -->
+            <div class="action-card card-sweep" id="action-card-misaddressed">
+              <div class="action-card-top">
+                <span class="badge-sweep">MISADDRESSED · ARCHIVE</span>
+                <span class="card-meta" id="misaddressed-card-meta">S. Gerhart</span>
+              </div>
+              <h4>Misaddressed Mail Triage</h4>
+              <p>Archive stray emails sent to other individuals (e.g. Shawn Gerhart, realtor &amp; escrow alerts). Clears to All Mail.</p>
+              <button type="button" class="btn-action-primary" id="btn-action-misaddressed">
+                👤 Filter Misaddressed Threads
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. Bottom Two-Column Bento: Active Sentinels & Memory Vault Guardrails -->
+        <div class="dashboard-bento-grid">
+          
+          <!-- Bento Column 1: Active Sentinels Fleet -->
+          <div class="bento-box">
+            <div class="bento-header">
+              <div>
+                <span class="bento-title">🛡️ Active Sentinel Fleet</span>
+                <span class="bento-sub">Background sweeps running on mac-mini</span>
+              </div>
+              <button type="button" class="btn-text-action" id="btn-view-all-watches">View Fleet ➔</button>
+            </div>
+            <div class="sentinel-beacon" id="cockpit-sentinel-list">
+              <!-- Rendered dynamically by JS -->
+            </div>
+          </div>
+
+          <!-- Bento Column 2: Memory Vault Guardrails -->
+          <div class="bento-box" id="cockpit-guardrails-section">
+            <div class="bento-header">
+              <div>
+                <span class="bento-title">🧠 Executive Guardrails &amp; Whitelists</span>
+                <span class="bento-sub" id="guardrails-vault-status">Vault Synced · 13 active rules</span>
+              </div>
+              <button type="button" class="btn-text-action" id="btn-edit-guardrails-bento">⚙️ Manage Rules</button>
+            </div>
+            <div id="cockpit-guardrails-container" class="guardrails-container">
+              <!-- Rendered dynamically by JS -->
+            </div>
+          </div>
 
         </div>
+
       </div>
     </section>
 
     <!-- Tab 1: Conversational Chief of Staff Desk -->
     <section class="steward-view" id="steward-view-chat" role="tabpanel" aria-labelledby="steward-tab-chat" hidden>
       <div class="steward-chat-container">
+        
+        <!-- Chief of Staff Dialogue Header -->
+        <div class="steward-chat-header">
+          <div class="flex-align-center">
+            <span class="chat-header-icon">💬</span>
+            <div>
+              <strong id="steward-dialogue-title">Chief of Staff Dialogue</strong>
+              <span class="chat-header-sub" id="steward-dialogue-sub">Continuous memory vault sync · mac-mini private loop</span>
+            </div>
+          </div>
+          <div class="chat-header-actions">
+            <button type="button" class="btn-chat-switch-dash" id="btn-chat-to-dash" title="Switch to Executive Dashboard">
+              📊 View Dashboard
+            </button>
+          </div>
+        </div>
+
         <div class="steward-chat-messages" id="steward-chat-messages">
           <div class="steward-empty-chat" id="steward-empty-chat">
             <div class="steward-hero-orb">
@@ -752,7 +774,7 @@
     </div>
   </main>
   <script src="/static/chrome.js?v=20261105-clean"></script>
-  <script src="/static/steward.js?v=10"></script>
+  <script src="/static/steward.js?v=13"></script>
 </body>
 
 </html>

@@ -197,8 +197,21 @@ class GmailClient:
                     return json.loads(raw) if raw else {}
             except urllib.error.HTTPError as exc:
                 last_exc = exc
-                # Rate limit (429) or transient server errors (5xx)
-                if exc.code in (429, 500, 502, 503, 504) and attempt < max_retries:
+                err_body = ""
+                if hasattr(exc, "read"):
+                    try:
+                        err_body = exc.read().decode("utf-8", "ignore")
+                    except Exception:
+                        pass
+
+                # Check for rate limits: 429 or 403 with Google usageLimits / rateLimitExceeded
+                is_rate_limit = exc.code == 429 or (
+                    exc.code == 403
+                    and any(k in err_body for k in ("rateLimitExceeded", "userRateLimitExceeded", "usageLimits", "RATE_LIMIT_EXCEEDED"))
+                )
+
+                # Rate limit or transient server errors (5xx)
+                if (is_rate_limit or exc.code in (500, 502, 503, 504)) and attempt < max_retries:
                     retry_after = None
                     if hasattr(exc, "headers") and exc.headers:
                         val = exc.headers.get("Retry-After")
@@ -207,7 +220,13 @@ class GmailClient:
                                 retry_after = float(val)
                             except (ValueError, TypeError):
                                 pass
-                    backoff = retry_after if retry_after is not None else (2 ** attempt) + random.uniform(0.1, 0.5)
+                    if retry_after is not None:
+                        backoff = retry_after
+                    elif is_rate_limit:
+                        # Graceful backoff for rolling 1-minute query quota window
+                        backoff = max(5.0, (2 ** (attempt + 2)) + random.uniform(0.5, 1.5))
+                    else:
+                        backoff = (2 ** attempt) + random.uniform(0.1, 0.5)
                     time.sleep(backoff)
                     attempt += 1
                     continue
@@ -215,8 +234,7 @@ class GmailClient:
                 if exc.code == 401 and attempt == 0:
                     attempt += 1
                     continue
-                err_body = exc.read().decode("utf-8", "ignore") if hasattr(exc, "read") else str(exc)
-                raise GmailAPIError(f"Gmail API error {exc.code} for {url}: {err_body}") from exc
+                raise GmailAPIError(f"Gmail API error {exc.code} for {url}: {err_body or exc}") from exc
             except Exception as exc:
                 last_exc = exc
                 if attempt < max_retries:
