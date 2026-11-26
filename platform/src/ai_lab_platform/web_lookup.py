@@ -53,7 +53,7 @@ def web_search(
                     wpage.text,
                 ]
                 return "\n".join(lines)
-    hits = search_pages(text, opener=opener, resolve=resolve, limit=4)
+    hits = search_pages(text, opener=opener, resolve=resolve, limit=5)
     if not hits:
         return f"web_search hits=0 query={text[:80]}"
     best_page = None
@@ -87,6 +87,11 @@ def web_search(
     else:
         excerpt = " ".join(page.text.split())[:_EXCERPT]
         lines.append(excerpt or "page had no text")
+    if len(hits) > 1:
+        lines.append("headlines:")
+        for item in hits[:5]:
+            label = item.get("snippet") or item.get("title") or item["url"]
+            lines.append(f"- {label} ({item['url']})")
     return "\n".join(lines)
 
 

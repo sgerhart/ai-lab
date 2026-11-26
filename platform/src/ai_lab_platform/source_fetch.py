@@ -12,6 +12,7 @@ import json
 import re
 import socket
 import threading
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -133,7 +134,15 @@ _GREETING_RE = re.compile(
     r"^(hi|hello|hey|thanks|thank you|ok|okay|yes|no|good morning|good night)[.!]?$",
     re.I,
 )
-_SEARCH_HOSTS = {"en.wikipedia.org", "html.duckduckgo.com", "duckduckgo.com", "lite.duckduckgo.com", "wttr.in"}
+_SEARCH_HOSTS = {
+    "en.wikipedia.org",
+    "html.duckduckgo.com",
+    "duckduckgo.com",
+    "lite.duckduckgo.com",
+    "wttr.in",
+    "hn.algolia.com",
+    "news.google.com",
+}
 _RECENCY_WORDS = frozenset(
     {
         "latest", "recent", "news", "current", "breakthrough", "breakthroughs",
@@ -746,6 +755,108 @@ def _clean_search_query(text: str) -> str:
     return cleaned if len(cleaned) >= 3 else text.strip()
 
 
+_NEWS_FILLER_WORDS = frozenset(
+    {
+        "latest", "recent", "news", "current", "breakthrough", "breakthroughs",
+        "today", "trending", "newest", "modern", "innovation", "innovations",
+        "releases", "release", "developments", "development", "updates", "update",
+        "top", "2024", "2025", "2026", "in", "and", "the", "for", "of", "on", "to",
+    }
+)
+
+
+def _news_topic_query(text: str) -> str:
+    """Extract concise topic keywords for news/story APIs from a natural question."""
+    words = re.findall(r"[A-Za-z0-9\-\+]+", text or "")
+    kept = [w for w in words if w.lower() not in _NEWS_FILLER_WORDS and len(w) >= 2]
+    if not kept:
+        return (text or "").strip()[:120]
+    return " ".join(kept[:3])
+
+
+def _hn_hits(
+    query: str,
+    *,
+    opener: Any,
+    resolve: Callable[[str], list[str]] | None,
+    limit: int = 5,
+) -> list[dict[str, str]]:
+    """Query Hacker News Algolia story API for recent high-signal tech/AI stories."""
+    topic = _news_topic_query(query)
+    if not topic:
+        return []
+    capped = max(1, min(int(limit), 10))
+    url = (
+        "https://hn.algolia.com/api/v1/search_by_date?query="
+        + quote_plus(topic[:120])
+        + "&tags=story&numericFilters=points%3E5&hitsPerPage="
+        + str(capped)
+    )
+    raw = _fetch_raw(url, hosts=_SEARCH_HOSTS, opener=opener, resolve=resolve)
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return []
+    hits: list[dict[str, str]] = []
+    for item in parsed.get("hits") or []:
+        link = str(item.get("url") or "").strip()
+        title = str(item.get("title") or "").strip()
+        if not link.startswith("https://") or not title:
+            continue
+        pts = item.get("points") or 0
+        date = str(item.get("created_at") or "")[:10]
+        hits.append({
+            "url": link,
+            "title": title,
+            "snippet": f"Hacker News ({pts} pts, {date}): {title}",
+        })
+    return hits
+
+
+def _google_news_hits(
+    query: str,
+    *,
+    opener: Any,
+    resolve: Callable[[str], list[str]] | None,
+    limit: int = 5,
+) -> list[dict[str, str]]:
+    """Query Google News RSS search for recent news headlines."""
+    topic = _news_topic_query(query)
+    if not topic:
+        return []
+    url = (
+        "https://news.google.com/rss/search?q="
+        + quote_plus((topic + " news")[:160])
+        + "&hl=en-US&gl=US&ceid=US:en"
+    )
+    raw = _fetch_raw(url, hosts=_SEARCH_HOSTS, opener=opener, resolve=resolve)
+    if not raw:
+        return []
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError:
+        return []
+    hits: list[dict[str, str]] = []
+    for item in root.findall("./channel/item"):
+        title = (item.findtext("title") or "").strip()
+        link = (item.findtext("link") or "").strip()
+        pub_date = (item.findtext("pubDate") or "").strip()
+        source = (item.findtext("source") or "").strip()
+        if not link.startswith("https://") or not title:
+            continue
+        meta = f"{source}, {pub_date}".strip(", ")
+        hits.append({
+            "url": link,
+            "title": title,
+            "snippet": f"Google News ({meta}): {title}" if meta else title,
+        })
+        if len(hits) >= limit:
+            break
+    return hits
+
+
 def search_pages(
     query: str,
     *,
@@ -770,6 +881,10 @@ def search_pages(
         wiki.extend(_wikipedia_hits(cleaned, opener=opener, resolve=resolve, limit=wiki_limit))
 
     hits = (ddg + wiki) if is_recent else (wiki + ddg)
+    if not ddg and (is_recent or not wiki):
+        hn = _hn_hits(cleaned, opener=opener, resolve=resolve, limit=max(limit, 5))
+        gnews = _google_news_hits(cleaned, opener=opener, resolve=resolve, limit=max(limit, 5))
+        hits = hn + gnews + hits
     for row in hits:
         try:
             url = validate_https_url(row["url"], public=True)

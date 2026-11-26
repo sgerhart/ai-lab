@@ -131,6 +131,49 @@ class WebLookupTests(unittest.TestCase):
         tools = [trace.get("tool") for trace in done.traces if trace.get("kind") == "tool_result"]
         self.assertEqual(tools, ["web_search", "web_search"])
 
+    def test_recent_news_falls_back_to_hn_and_google_news(self) -> None:
+        hn_json = (
+            '{"hits":[{"title":"AI Agents Adopt MCP","url":"https://example.com/ai-mcp",'
+            '"points":88,"created_at":"2026-11-26T10:00:00Z"}]}'
+        )
+        gnews_rss = (
+            '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>'
+            "<item><title>Major AI Breakthrough Today</title>"
+            "<link>https://example.org/ai-breakthrough</link>"
+            "<pubDate>Thu, 26 Nov 2026 08:00:00 GMT</pubDate>"
+            "<source>TechWire</source></item></channel></rss>"
+        )
+        story_html = "<html><head><title>AI Agents Adopt MCP</title></head><body><p>New standard announced today.</p></body></html>"
+
+        class _NewsOpener:
+            def open(self, req, timeout=None):  # noqa: ANN001
+                url = req.full_url
+                if "duckduckgo.com" in url:
+                    return _Resp(b"<html><title>DuckDuckGo</title>anomaly challenge</html>", url)
+                if "wikipedia.org/w/api.php" in url:
+                    if "list=search" in url:
+                        return _Resp(b'{"query":{"search":[]}}', url)
+                    return _Resp(b'["q",[],[],[]]', url)
+                if "hn.algolia.com" in url:
+                    return _Resp(hn_json.encode(), url)
+                if "news.google.com/rss/search" in url:
+                    return _Resp(gnews_rss.encode(), url)
+                if url == "https://example.com/ai-mcp":
+                    return _Resp(story_html.encode(), url)
+                if url == "https://example.org/ai-breakthrough":
+                    return _Resp(story_html.encode(), url)
+                raise AssertionError(url)
+
+        text = web_search(
+            "latest AI technology news breakthroughs today 2026",
+            opener=_NewsOpener(),
+            resolve=lambda _host: list(PUBLIC),
+        )
+        self.assertIn("hits=2", text)
+        self.assertIn("AI Agents Adopt MCP", text)
+        self.assertIn("headlines:", text)
+        self.assertIn("Major AI Breakthrough Today", text)
+
 
 if __name__ == "__main__":
     unittest.main()
