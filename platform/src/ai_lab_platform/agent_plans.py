@@ -31,8 +31,6 @@ def plan_for(agent: str) -> list[str]:
         return ["repo_read", "git_status"]
     if agent == "coding-assistant":
         return ["repo_read", "repo_search", "git_status", "git_diff"]
-    if agent == "security":
-        return ["security_inventory_read", "security_preflight_dry_run"]
     raise ToolError(f"no local plan for agent {agent}")
 
 
