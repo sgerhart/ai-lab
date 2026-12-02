@@ -563,32 +563,107 @@ class GmailClient:
 
         github_exclusion = " -from:notifications@github.com -from:github.com" if exclude_github else ""
 
+        try:
+            from .steward import get_email_policy
+
+            policy = get_email_policy()
+        except Exception:
+            policy = {}
+
+        def _term(raw: str) -> str:
+            t = str(raw or "").strip().strip('"').strip("'")
+            if not t:
+                return ""
+            if " " in t:
+                return f'"{t}"'
+            if "@" in t or "." in t:
+                return f"from:{t}"
+            return t
+
+        def _exclude_term(raw: str) -> str:
+            t = str(raw or "").strip().strip('"').strip("'")
+            if not t:
+                return ""
+            if " " in t:
+                return f'-"{t}"'
+            if "@" in t or "." in t:
+                return f"-from:{t}"
+            return f"-{t}"
+
+        def _merge_terms(defaults: list[str], extra: list[str]) -> list[str]:
+            seen: set[str] = set()
+            merged: list[str] = []
+            for item in [*defaults, *extra]:
+                cleaned = str(item or "").strip()
+                key = cleaned.lower()
+                if cleaned and key not in seen:
+                    seen.add(key)
+                    merged.append(cleaned)
+            return merged
+
+        whitelist_items = _merge_terms(
+            ["humble", "eero", "experian", "marriott", "securly"],
+            list(policy.get("whitelist") or []),
+        )
+        whitelist_exclusion = "".join(f" {_exclude_term(item)}" for item in whitelist_items if _exclude_term(item))
+        protected_suffix = f"{whitelist_exclusion}{github_exclusion}"
+
+        misaddressed_items = _merge_terms(
+            ["Shawn Gerhart", "Siobhan Gerhart", "Brad Fry", "realtor", "MLS", "mortgage closing"],
+            list(policy.get("misaddressed") or []),
+        )
+        misaddressed_query = " OR ".join(t for t in (_term(x) for x in misaddressed_items) if t)
+
+        direct_trash_items = _merge_terms(
+            [
+                "unidays.com",
+                "palottery.com",
+                "tumi.com",
+                "coffeeco.com",
+                "womaness.com",
+                "newegg.com",
+                "udemy.com",
+                "Word Daily",
+                "Nutcracker Cash",
+                "stephengerhart",
+                "samgerhart",
+            ],
+            list(policy.get("direct_trash") or []),
+        )
+        direct_trash_query = " OR ".join(t for t in (_term(x) for x in direct_trash_items) if t)
+
+        auto_archive_items = _merge_terms(
+            ["facebookmail.com", "threads.net", "cozey.ca", "Facebook Friend Suggestions"],
+            list(policy.get("auto_archive") or []),
+        )
+        auto_archive_query = " OR ".join(t for t in (_term(x) for x in auto_archive_items) if t)
+
         # Standard noise categories aligned with email-triage-policy.md
         rules = [
             {
                 "category": "Stale Promotions (>2d)",
                 "action": "trash",
-                "query": f"category:promotions older_than:2d -humble -eero -experian -marriott -securly{github_exclusion}",
+                "query": f"category:promotions older_than:2d{protected_suffix}",
             },
             {
                 "category": "LinkedIn Alerts",
                 "action": "archive",
-                "query": "from:linkedin.com",
+                "query": f"from:linkedin.com{protected_suffix}",
             },
             {
-                "category": "Social Noise (Facebook/Threads/Cozey)",
+                "category": "Social & Auto-Archive Noise",
                 "action": "archive",
-                "query": "(from:facebookmail.com OR from:threads.net OR from:cozey.ca OR \"Facebook Friend Suggestions\")",
+                "query": f"({auto_archive_query}){protected_suffix}",
             },
             {
                 "category": "Misaddressed Mail (Other S. Gerharts)",
                 "action": "archive",
-                "query": "(\"Shawn Gerhart\" OR \"Siobhan Gerhart\" OR \"Brad Fry\" OR \"realtor\" OR \"MLS\" OR \"mortgage closing\")",
+                "query": f"({misaddressed_query}){protected_suffix}",
             },
             {
                 "category": "Direct Trash & Unsubscribe",
                 "action": "trash",
-                "query": "(from:unidays.com OR from:palottery.com OR from:tumi.com OR from:coffeeco.com OR from:womaness.com OR from:newegg.com OR from:udemy.com OR \"Word Daily\" OR \"Nutcracker Cash\" OR from:stephengerhart OR from:samgerhart)",
+                "query": f"({direct_trash_query}){protected_suffix}",
             },
         ]
 

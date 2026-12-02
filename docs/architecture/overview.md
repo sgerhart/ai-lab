@@ -11,11 +11,7 @@ Durable control-plane state lives on the M1 mini. Inference and heavy models
 live on the Studio. The M3 Air is the human interface (IDE, approvals,
 DefenseClaw). The security testing ground is documented in
 [security-plane.md](security-plane.md) ([ADR 0040](../decisions/0040-security-plane-gateway-and-antares.md)):
-that page is direction, not a running gateway. The forward direction is
-[ADR 0043](../decisions/0043-shared-antares-and-security-compute-plane.md)
-(proposed): shared Antares, and hostile workloads on an external
-Proxmox Security Compute Plane (D-020: Intel i7, 64 GB, empty)
-([security-plane-amendment.md](security-plane-amendment.md)). That plane is not built.
+that page is direction, not a running gateway.
 Lookup MCP stays on the trusted hosts ([mcp-servers.md](mcp-servers.md)).
 
 ```mermaid
@@ -67,7 +63,7 @@ flowchart TB
 | Antares-1B | Runbook + `/antares` UI + jobs | **Live** UI → Studio `:8002` jobs / `:8001` completions |
 | Studio SSH | Documented | **OK** — `stevengerhart@mac-studio` from Air and mini (F-015 closed) |
 | Studio worker `:8090` | Scripts | **Not running** |
-| Security platform / Vise | IWO-065–067, 070–071, and 079–080 unit-tested. The rest are Draft. AISVS 1.0 Level 1 gap register is in Git ([aisvs-level-1.md](../security/aisvs-level-1.md)); ADR 0044 is Proposed | **Not deployed.** No hypervisor connection |
+| Security platform | IWO-065–069, 079–080, and 086 unit-tested. AISVS 1.0 Level 1 gap register is in Git ([aisvs-level-1.md](../security/aisvs-level-1.md)); ADR 0044 is Proposed | **Not deployed.** (Security Compute Plane / Vise moved to a separate project) |
 | Cloud LLM / deep research | Gated adapters | Off until `/secrets` authorize |
 
 ## Read next
@@ -80,7 +76,6 @@ flowchart TB
 - [diagrams.md](diagrams.md)
 - [security-plane.md](security-plane.md)
 - [AISVS Level 1 gap register](../security/aisvs-level-1.md)
-- [security-plane-amendment.md](security-plane-amendment.md)
 - [mcp-servers.md](mcp-servers.md)
 - [../deployment/network.md](../deployment/network.md)
 - [../inventory/adjacent-systems.md](../inventory/adjacent-systems.md)

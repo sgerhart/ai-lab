@@ -1393,12 +1393,22 @@
   }
 
   // --- AUTONOMY & RADAR HELPERS ---
+  const AUTONOMY_HINTS = {
+    observer: "Observer: read-only — watches & summarizes, never modifies your inbox",
+    copilot: "Co-Pilot: stages cleanups & rules for your 1-click approval",
+    guardian: "Guardian: auto-runs safe policy sweeps on morning wakes",
+  };
+
   function updateAutonomyUI(mode) {
     const buttons = document.querySelectorAll(".autonomy-btn");
     buttons.forEach(function (btn) {
       const match = btn.getAttribute("data-mode") === mode;
       btn.classList.toggle("active", match);
     });
+    const hint = document.getElementById("autonomy-mode-hint");
+    if (hint) {
+      hint.textContent = AUTONOMY_HINTS[mode] || AUTONOMY_HINTS.copilot;
+    }
   }
 
   function loadAutonomyMode() {
@@ -1917,6 +1927,7 @@
     initGuardrailsAccordion();
     loadAutonomyMode();
     loadMailboxRadar();
+    loadActionTray();
     loadEmailPolicy();
     return fetch("/v1/steward/access", { headers: headers() })
       .then(readJson)
@@ -2332,6 +2343,222 @@
     });
 
     updateTrayPendingCounter();
+  }
+
+  function executeTrayAction(item, card, btn) {
+    if (!item || !btn) return;
+    if (item.action === "inspect_health") {
+      switchTab("chat");
+      sendMessage("Check homelab service health (mac-studio Ollama, Postgres, Qdrant) and tell me what is unreachable.");
+      return;
+    }
+    if (item.action === "burndown") {
+      runBurndown(btn);
+      return;
+    }
+
+    let query = "";
+    let limit = 50;
+    let mode = "trash";
+    if (item.action === "sweep_retail") {
+      query = "category:promotions -humble -eero -experian -marriott -securly -from:notifications@github.com -from:github.com older_than:2d";
+      limit = 50;
+      mode = "trash";
+      btn.textContent = "⚡ Sweeping...";
+    } else if (item.action === "archive_social") {
+      query = "from:linkedin.com";
+      limit = 100;
+      mode = "archive";
+      btn.textContent = "⚡ Archiving...";
+    } else if (item.action === "archive_misaddressed") {
+      query = '"Shawn Gerhart" OR "realtor" OR "MLS" OR "mortgage closing"';
+      limit = 100;
+      mode = "archive";
+      btn.textContent = "⚡ Filtering...";
+    } else {
+      return;
+    }
+
+    btn.disabled = true;
+    fetch("/v1/gmail/sweep", {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({ query: query, limit: limit, action: mode }),
+    })
+      .then(readJson)
+      .then(function (res) {
+        const count = mode === "archive"
+          ? (res.archived_count != null ? res.archived_count : 0)
+          : (res.trashed_count != null ? res.trashed_count : 0);
+        btn.textContent = count === 0 ? "✓ Clean" : "✓ Done (" + count + ")";
+        renderSweepReceipt(card, count, res.sample_snippets || [], mode);
+        if (res.stats) updateMailboxUI(res.stats);
+        else loadMailboxStats();
+        loadActivity();
+        setTimeout(loadActionTray, 1500);
+      })
+      .catch(function (err) {
+        btn.textContent = "Failed (Retry)";
+        btn.disabled = false;
+        setStatus(err.message || "Action failed.");
+      });
+  }
+
+  function recordFeedback(sender, action, category) {
+    return fetch("/v1/steward/feedback", {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({
+        sender: sender || "",
+        action: action || "dismiss",
+        category: category || "",
+      }),
+    }).catch(function () {});
+  }
+
+  function loadActionTray() {
+    const container = document.getElementById("action-tray-cards");
+    if (!container) return;
+
+    fetch("/v1/steward/action-tray", { headers: headers() })
+      .then(readJson)
+      .then(function (data) {
+        const healthPill = document.getElementById("homelab-health-pill");
+        if (healthPill && data && data.health) {
+          const entries = Object.values(data.health);
+          const down = entries.filter(function (h) { return !h.ok; });
+          if (down.length === 0) {
+            healthPill.textContent = "✓ All Systems Healthy";
+          } else {
+            healthPill.textContent = "⚠️ " + down.map(function (d) { return d.label; }).join(", ") + " Offline";
+          }
+        }
+
+        const items = (data && data.items) || [];
+        clear(container);
+
+        if (!items.length) {
+          const allClear = document.createElement("div");
+          allClear.className = "tray-all-done-banner";
+          const msg = document.createElement("span");
+          msg.textContent = "✓ All clear — no pending inbox sweeps or degraded homelab services.";
+          allClear.appendChild(msg);
+          container.appendChild(allClear);
+          updateTrayPendingCounter();
+          return;
+        }
+
+        const dismissedIds = getDismissedCardIds();
+        items.forEach(function (item) {
+          const card = document.createElement("div");
+          card.className = "action-card card-" + (item.kind || "sweep");
+          card.id = item.id;
+          if (dismissedIds.indexOf(item.id) !== -1) {
+            card.style.display = "none";
+          }
+
+          const top = document.createElement("div");
+          top.className = "action-card-top";
+          const badge = document.createElement("span");
+          badge.className = "badge-" + (item.kind || "sweep");
+          badge.textContent = item.badge || "ACTION";
+          top.appendChild(badge);
+
+          const meta = document.createElement("span");
+          meta.className = "card-meta";
+          meta.textContent = item.meta || "";
+          top.appendChild(meta);
+
+          const dismissBtn = document.createElement("button");
+          dismissBtn.type = "button";
+          dismissBtn.className = "btn-card-dismiss";
+          dismissBtn.title = "Dismiss this action";
+          dismissBtn.setAttribute("aria-label", "Dismiss action");
+          dismissBtn.textContent = "✕";
+          dismissBtn.addEventListener("click", function (e) {
+            e.stopPropagation();
+            if (item.sender_token) {
+              recordFeedback(item.sender_token, "dismiss", item.category || "");
+            }
+            dismissCard(card.id, true);
+          });
+          top.appendChild(dismissBtn);
+          card.appendChild(top);
+
+          const h4 = document.createElement("h4");
+          h4.textContent = item.title || "Action";
+          card.appendChild(h4);
+
+          const p = document.createElement("p");
+          p.textContent = item.description || "";
+          card.appendChild(p);
+
+          if (item.kind === "learn" && item.sender_token) {
+            const actionsRow = document.createElement("div");
+            actionsRow.className = "action-card-actions";
+
+            const trashBtn = document.createElement("button");
+            trashBtn.type = "button";
+            trashBtn.className = "btn-action-primary action-card-btn";
+            trashBtn.textContent = "🗑️ Auto-Trash";
+            trashBtn.addEventListener("click", function () {
+              trashBtn.disabled = true;
+              trashBtn.textContent = "Saving...";
+              Promise.all([
+                modifyPolicy({ action: "add_trash", item: item.sender_token }),
+                recordFeedback(item.sender_token, "trash", item.category || ""),
+              ]).then(function () {
+                trashBtn.textContent = "✓ Added to Direct Trash";
+                setTimeout(loadActionTray, 900);
+              });
+            });
+
+            const whiteBtn = document.createElement("button");
+            whiteBtn.type = "button";
+            whiteBtn.className = "btn-action-primary action-card-btn is-secondary";
+            whiteBtn.textContent = "🛡️ Whitelist";
+            whiteBtn.addEventListener("click", function () {
+              whiteBtn.disabled = true;
+              whiteBtn.textContent = "Saving...";
+              Promise.all([
+                modifyPolicy({ action: "add_whitelist", item: item.sender_token }),
+                recordFeedback(item.sender_token, "whitelist", item.category || ""),
+              ]).then(function () {
+                whiteBtn.textContent = "✓ Whitelisted";
+                setTimeout(loadActionTray, 900);
+              });
+            });
+
+            const ignoreBtn = document.createElement("button");
+            ignoreBtn.type = "button";
+            ignoreBtn.className = "btn-action-primary action-card-btn is-ghost";
+            ignoreBtn.textContent = "✕ Ignore";
+            ignoreBtn.addEventListener("click", function () {
+              recordFeedback(item.sender_token, "dismiss", item.category || "");
+              dismissCard(card.id, true);
+            });
+
+            actionsRow.appendChild(trashBtn);
+            actionsRow.appendChild(whiteBtn);
+            actionsRow.appendChild(ignoreBtn);
+            card.appendChild(actionsRow);
+          } else {
+            const actBtn = document.createElement("button");
+            actBtn.type = "button";
+            actBtn.className = "btn-action-primary" + (item.kind === "burndown" ? " btn-burndown" : "");
+            actBtn.textContent = item.button_label || "Execute";
+            actBtn.addEventListener("click", function () {
+              executeTrayAction(item, card, actBtn);
+            });
+            card.appendChild(actBtn);
+          }
+
+          container.appendChild(card);
+        });
+
+        updateTrayPendingCounter();
+      })
+      .catch(function () {});
   }
 
   function initGuardrailsAccordion() {

@@ -125,18 +125,8 @@ Do not treat this index as authorized implementation or deploy.
 | [IWO-067](../work-orders/IWO-067-mcp-registry-and-governed-capabilities.md) | MCP registry and governed capabilities | FEAT-018 | **Complete** (unit; not deployed) |
 | [IWO-068](../work-orders/IWO-068-agent-studio-security-posture.md) | Agent Studio security posture | FEAT-018 | **Complete** (unit; not deployed) |
 | [IWO-069](../work-orders/IWO-069-security-center-expansion.md) | Security Center expansion | FEAT-018 | **Complete** (unit-tested; not deployed) |
-| [IWO-070](../work-orders/IWO-070-cybersecurity-vise-job-and-api-model.md) | Cybersecurity Vise job and API model | FEAT-019 | **Complete** (unit; not deployed) |
-| [IWO-071](../work-orders/IWO-071-hypervisor-adapter-abstraction.md) | Hypervisor adapter abstraction | FEAT-019 | **Complete** (unit; fake adapter only) |
-| [IWO-072](../work-orders/IWO-072-security-compute-isolated-network-contract.md) | Security Compute isolated network contract | FEAT-019 | **Complete** (unit-tested; not deployed) |
-| [IWO-073](../work-orders/IWO-073-security-vm-template-contract.md) | Security VM template contract | FEAT-019 | **Complete** (unit-tested; not deployed) |
-| [IWO-074](../work-orders/IWO-074-vise-evidence-collection-pipeline.md) | Vise evidence collection pipeline | FEAT-019 | **Complete** (unit-tested; not deployed) |
-| [IWO-075](../work-orders/IWO-075-cybersecurity-vise-operator-ui.md) | Cybersecurity Vise operator UI | FEAT-019 | **Complete** (unit; not deployed) |
-| [IWO-076](../work-orders/IWO-076-security-agent-definition-and-policy.md) | Security agent definition and policy | FEAT-020 | **Complete** (unit-tested; not deployed) |
-| [IWO-077](../work-orders/IWO-077-security-vm-lifecycle-and-validation-workflow.md) | Security VM lifecycle and validation workflow | FEAT-020 | **Complete** (unit-tested; not deployed) |
-| [IWO-078](../work-orders/IWO-078-hypervisor-test-harness-and-benign-end-to-end-validation.md) | Hypervisor test harness and benign end-to-end validation | FEAT-020 | **Complete** (unit-tested; not deployed) |
 | [IWO-079](../work-orders/IWO-079-mcp-server-intake.md) | MCP server intake | FEAT-005 | **Complete** (unit; not deployed) |
 | [IWO-080](../work-orders/IWO-080-readonly-third-party-mcp.md) | Read-only third-party MCP candidates | FEAT-005 | **Complete** (unit; not deployed) |
-| [IWO-081](../work-orders/IWO-081-security-compute-tool-guests.md) | Security Compute tool guests | FEAT-019 | **Draft** |
 | [IWO-082](../work-orders/IWO-082-grounded-chat.md) | Grounded chat: dated fetch and product-ID check | FEAT-008 | **Complete** (unit; not deployed) |
 | [IWO-083](../work-orders/IWO-083-chat-library-and-reads.md) | Shared fetched pages, PDF text, and complete chat answers | FEAT-008 | **Complete** (unit; control plane restarted) |
 | [IWO-084](../work-orders/IWO-084-embeddings-and-images.md) | Page embeddings and image chat | FEAT-008 | **Complete** (unit; control plane restarted) |

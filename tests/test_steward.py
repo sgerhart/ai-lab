@@ -715,5 +715,99 @@ class McpStewardTests(unittest.TestCase):
             self.assertIn("Found 2 items from MCP", step_2.final_result)
 
 
+class StewardIntelligenceTests(unittest.TestCase):
+    def setUp(self) -> None:
+        from ai_lab_platform.store import SqliteStore
+
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.goals_path = Path(self.tmp.name) / "goals.json"
+        self.store = SqliteStore(Path(self.tmp.name) / "wo.sqlite")
+
+    def test_feedback_roundtrip(self) -> None:
+        from ai_lab_platform.steward import list_feedback, record_feedback
+
+        record_feedback({"sender": "Promo@Spam.com", "action": "dismiss", "category": "promotions"}, path=self.goals_path)
+        record_feedback({"sender": "Good@Vip.com", "action": "whitelist", "category": "updates"}, path=self.goals_path)
+        entries = list_feedback(path=self.goals_path)
+        self.assertEqual(len(entries), 2)
+        self.assertEqual(entries[0]["sender"], "good@vip.com")
+        self.assertEqual(entries[0]["action"], "whitelist")
+        self.assertEqual(entries[1]["sender"], "promo@spam.com")
+
+    def test_autonomy_wake_modes(self) -> None:
+        from ai_lab_platform.steward import create_goal, enqueue_wake, set_autonomy_mode
+
+        goal = create_goal(
+            title="Morning Inbox",
+            intent="Check inbox",
+            wake_cron="0 8 * * *",
+            see_tools=["gmail_mailbox_stats", "gmail_search"],
+            path=self.goals_path,
+        )
+
+        set_autonomy_mode("observer", path=self.goals_path)
+        obs_entry = enqueue_wake(goal, store=self.store, model="fake", backend="local", path=self.goals_path)
+        obs_run = self.store.get_agent_run(obs_entry["run_id"])
+        self.assertEqual(obs_run.tool_ceiling, ["gmail_mailbox_stats", "gmail_search"])
+        self.assertIn("OBSERVER (strictly read-only)", obs_run.objective)
+
+        set_autonomy_mode("guardian", path=self.goals_path)
+        grd_entry = enqueue_wake(goal, store=self.store, model="fake", backend="local", path=self.goals_path)
+        grd_run = self.store.get_agent_run(grd_entry["run_id"])
+        self.assertIn("gmail_burndown_sweep", grd_run.tool_ceiling)
+        self.assertIn("GUARDIAN", grd_run.objective)
+
+    def test_observer_mode_blocks_mutating_gmail_tools(self) -> None:
+        from ai_lab_platform.tool_runtime import ToolContext, _gmail_batch_trash, _gmail_burndown_sweep
+
+        ctx = ToolContext(
+            workspace_root=Path(self.tmp.name),
+            artifact_root=Path(self.tmp.name),
+            vault_root=Path(self.tmp.name),
+        )
+        with patch("ai_lab_platform.steward.get_autonomy_mode", return_value="observer"):
+            res1 = _gmail_batch_trash(ctx, {"query": "category:promotions"})
+            res2 = _gmail_burndown_sweep(ctx, {})
+        self.assertIn("Blocked:", res1)
+        self.assertIn("Observer (read-only) mode", res1)
+        self.assertIn("Blocked:", res2)
+        self.assertIn("Observer (read-only) mode", res2)
+
+    def test_burndown_sweep_reads_email_policy(self) -> None:
+        from ai_lab_platform.gmail import GmailClient
+
+        client = GmailClient()
+        captured_queries: list[str] = []
+
+        def fake_batch(query: str, limit: int = 25):
+            captured_queries.append(query)
+            return {"trashed_count": 0, "archived_count": 0, "sample_snippets": []}
+
+        stats_seq = [
+            {"inbox_messages": 600, "inbox_unread": 600},
+            {"inbox_messages": 600, "inbox_unread": 600},
+        ]
+        policy_data = {
+            "whitelist": ["vipvendor.com"],
+            "direct_trash": ["annoyingpromo.com"],
+            "auto_archive": ["noisysocial.net"],
+            "misaddressed": [],
+        }
+        with (
+            patch("ai_lab_platform.steward.get_email_policy", return_value=policy_data),
+            patch.object(client, "get_mailbox_stats", side_effect=stats_seq),
+            patch.object(client, "batch_trash_threads", side_effect=fake_batch),
+            patch.object(client, "batch_archive_threads", side_effect=fake_batch),
+        ):
+            client.burndown_sweep(target_unread=500, max_batches=1, exclude_github=True)
+
+        joined = "\n".join(captured_queries)
+        self.assertIn("-from:vipvendor.com", joined)
+        self.assertIn("from:annoyingpromo.com", joined)
+        self.assertIn("from:noisysocial.net", joined)
+        self.assertIn("-from:notifications@github.com", joined)
+
+
 if __name__ == "__main__":
     unittest.main()

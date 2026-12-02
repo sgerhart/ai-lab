@@ -1,8 +1,8 @@
 (function () {
   const path = (window.location.pathname || "/").replace(/\/$/, "") || "/";
   const links = [
-    { href: "/", label: "Steward", active: path === "/" },
-    { href: "/steward", label: "Desk & Watches", active: /^\/steward$/.test(path) },
+    { href: "/", label: "⚡ Studio", active: path === "/" },
+    { href: "/steward", label: "🛡️ Steward", active: /^\/steward$/.test(path) },
     { href: "/laboratory", label: "🔬 Laboratory", active: /^\/laboratory$/.test(path) },
     { href: "/nexus/", label: "📚 Nexus", active: /^\/nexus/.test(path) },
     { href: "/help", label: "Help", active: /^\/help$/.test(path) },

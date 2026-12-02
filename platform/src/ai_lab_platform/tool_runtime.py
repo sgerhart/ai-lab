@@ -625,7 +625,23 @@ def _gmail_create_draft(_ctx: ToolContext, args: dict[str, Any]) -> str:
         return f"Gmail create draft error: {exc}"
 
 
+def _observer_mode_guard(tool_name: str) -> str | None:
+    try:
+        from .steward import get_autonomy_mode
+
+        if get_autonomy_mode() == "observer":
+            return (
+                f"Blocked: `{tool_name}` is disabled because Steward is in Observer (read-only) mode. "
+                "Switch to Co-Pilot or Guardian to permit mailbox changes."
+            )
+    except Exception:
+        pass
+    return None
+
+
 def _gmail_trash_thread(_ctx: ToolContext, args: dict[str, Any]) -> str:
+    if blocked := _observer_mode_guard("gmail_trash_thread"):
+        return blocked
     thread_id = str(args.get("thread_id") or args.get("id") or "").strip()
     if not thread_id:
         raise ToolError("gmail_trash_thread requires a thread_id.")
@@ -646,6 +662,8 @@ def _gmail_trash_thread(_ctx: ToolContext, args: dict[str, Any]) -> str:
 
 
 def _gmail_trash_message(_ctx: ToolContext, args: dict[str, Any]) -> str:
+    if blocked := _observer_mode_guard("gmail_trash_message"):
+        return blocked
     message_id = str(args.get("message_id") or args.get("id") or "").strip()
     if not message_id:
         raise ToolError("gmail_trash_message requires a message_id.")
@@ -667,6 +685,8 @@ def _gmail_trash_message(_ctx: ToolContext, args: dict[str, Any]) -> str:
 
 
 def _gmail_archive_thread(_ctx: ToolContext, args: dict[str, Any]) -> str:
+    if blocked := _observer_mode_guard("gmail_archive_thread"):
+        return blocked
     thread_id = str(args.get("thread_id") or args.get("id") or "").strip()
     if not thread_id:
         raise ToolError("gmail_archive_thread requires a thread_id.")
@@ -687,6 +707,8 @@ def _gmail_archive_thread(_ctx: ToolContext, args: dict[str, Any]) -> str:
 
 
 def _gmail_batch_trash(_ctx: ToolContext, args: dict[str, Any]) -> str:
+    if blocked := _observer_mode_guard("gmail_batch_trash"):
+        return blocked
     query = str(args.get("query") or args.get("q") or "").strip()
     if not query:
         raise ToolError("gmail_batch_trash requires a search query (e.g. 'from:notifications@github.com' or 'is:unread category:promotions').")
@@ -704,6 +726,8 @@ def _gmail_batch_trash(_ctx: ToolContext, args: dict[str, Any]) -> str:
 
 
 def _gmail_batch_archive(_ctx: ToolContext, args: dict[str, Any]) -> str:
+    if blocked := _observer_mode_guard("gmail_batch_archive"):
+        return blocked
     query = str(args.get("query") or args.get("q") or "").strip()
     if not query:
         raise ToolError("gmail_batch_archive requires a search query (e.g. 'is:unread category:promotions').")
@@ -721,6 +745,8 @@ def _gmail_batch_archive(_ctx: ToolContext, args: dict[str, Any]) -> str:
 
 
 def _gmail_burndown_sweep(_ctx: ToolContext, args: dict[str, Any]) -> str:
+    if blocked := _observer_mode_guard("gmail_burndown_sweep"):
+        return blocked
     target_unread = int(args.get("target_unread", 500))
     max_batches = int(args.get("max_batches", 5))
     batch_size = int(args.get("batch_size", 500))

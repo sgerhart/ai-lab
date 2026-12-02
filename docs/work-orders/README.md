@@ -80,18 +80,8 @@ order template. Agent front door: [`AGENT_PROCESS.md`](../../AGENT_PROCESS.md).
 | [IWO-067](IWO-067-mcp-registry-and-governed-capabilities.md) | MCP registry and governed capabilities | Complete (unit; not deployed) |
 | [IWO-068](IWO-068-agent-studio-security-posture.md) | Agent Studio security posture | Complete (unit; not deployed) |
 | [IWO-069](IWO-069-security-center-expansion.md) | Security Center expansion | Complete (unit; not deployed) |
-| [IWO-070](IWO-070-cybersecurity-vise-job-and-api-model.md) | Cybersecurity Vise job and API model | Complete (unit; not deployed) |
-| [IWO-071](IWO-071-hypervisor-adapter-abstraction.md) | Hypervisor adapter abstraction | Complete (unit; fake adapter only) |
-| [IWO-072](IWO-072-security-compute-isolated-network-contract.md) | Security Compute isolated network contract | Complete (unit; not deployed) |
-| [IWO-073](IWO-073-security-vm-template-contract.md) | Security VM template contract | Complete (unit; not deployed) |
-| [IWO-074](IWO-074-vise-evidence-collection-pipeline.md) | Vise evidence collection pipeline | Complete (unit; not deployed) |
-| [IWO-075](IWO-075-cybersecurity-vise-operator-ui.md) | Cybersecurity Vise operator UI | Complete (unit; not deployed) |
-| [IWO-076](IWO-076-security-agent-definition-and-policy.md) | Security agent definition and policy | Complete (unit; not deployed) |
-| [IWO-077](IWO-077-security-vm-lifecycle-and-validation-workflow.md) | Security VM lifecycle and validation workflow | Complete (unit; not deployed) |
-| [IWO-078](IWO-078-hypervisor-test-harness-and-benign-end-to-end-validation.md) | Hypervisor test harness and benign end-to-end validation | Complete (unit; not deployed) |
 | [IWO-079](IWO-079-mcp-server-intake.md) | MCP server intake | Complete (unit; not deployed) |
 | [IWO-080](IWO-080-readonly-third-party-mcp.md) | Read-only third-party MCP candidates | Complete (unit; not deployed) |
-| [IWO-081](IWO-081-security-compute-tool-guests.md) | Security Compute tool guests | Draft |
 | [IWO-082](IWO-082-grounded-chat.md) | Grounded chat: dated fetch and product-ID check | Complete (unit; not deployed) |
 | [IWO-083](IWO-083-chat-library-and-reads.md) | Shared fetched pages, PDF text, and complete chat answers | Complete (unit; control plane restarted) |
 | [IWO-084](IWO-084-embeddings-and-images.md) | Page embeddings and image chat | Complete (unit; control plane restarted) |

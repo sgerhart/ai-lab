@@ -1973,6 +1973,44 @@
   color: var(--muted);
 }
 
+.autonomy-hint {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+  text-align: right;
+  line-height: 1.3;
+  max-width: 340px;
+}
+
+.action-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.action-card-actions .action-card-btn {
+  margin-top: 0;
+  flex: 1 1 auto;
+}
+
+.action-card-btn.is-secondary {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: var(--ink);
+}
+
+.action-card-btn.is-secondary:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.action-card-btn.is-ghost {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.08);
+  color: var(--muted);
+  flex: 0 0 auto;
+}
+
 .autonomy-modes {
   display: inline-flex;
   padding: 3px;
@@ -3706,10 +3744,69 @@
   color: #34d399;
 }
 
+/* --- SLIM COMPACT PRESENCE BAR & DASHBOARD TOOLBAR --- */
+.desk .presence.presence-compact {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.presence-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.presence-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.presence-compact h1 {
+  font-size: 22px;
+  margin: 0;
+}
+
+.presence-compact .lead {
+  margin: 2px 0 0;
+  font-size: 12px;
+}
+
+.dashboard-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 4px 2px;
+}
+
+.dashboard-toolbar-title {
+  font-family: "Outfit", sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
 /* ==========================================================================
    MOBILE SAFARI & IPHONE RESPONSIVE LAYOUT (max-width: 720px)
    ========================================================================== */
 @media (max-width: 720px) {
+  .desk .presence.presence-compact {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 14px;
+  }
+  .dashboard-toolbar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
   html,
   body {
     overflow-x: hidden;

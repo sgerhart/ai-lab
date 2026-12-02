@@ -11,7 +11,7 @@
 - DefenseClaw stays on the Air. The mini stores a posted summary. The Air posts that summary every 10 minutes. The API gateway is not built. The Security page does not edit DefenseClaw config.
 - Git `models/catalog.json` stays `catalogued-not-pulled` even after a live `ollama pull`.
 - Cloud and deep-research models stay off until `/secrets` authorizes them. There is no silent paid fallback.
-- Docker container ≠ malware sandbox. Hostile-workload analysis is specified only for an external ESXi/Proxmox Security Compute Plane (FEAT-019, ADR 0043) and is not built.
+- Docker container ≠ malware sandbox. Containers and Mac hosts remain prohibited for hostile-workload / malware execution (the Security Compute Plane and Vise moved to a separate project).
 - Public GitHub remote remains a leak risk (F-002, accepted ADR 0028).
 - Adjacent Clarion stack on the Air can collide on ports 5432/6379/3000 if compose is ever started **on the Air** — do not start control-plane compose on the Air.
 - `datasets/` path handling: raw datasets are gitignored under `models/datasets/raw/`.

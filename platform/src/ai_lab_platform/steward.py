@@ -679,6 +679,56 @@ def append_activity(entry: dict[str, Any], *, path: Path | None = None) -> dict[
     return _append_activity(entry, path=goals_path)
 
 
+_FEEDBACK_CAP = 200
+
+
+def feedback_path_for(goals_path: Path) -> Path:
+    return goals_path.with_name("feedback.json")
+
+
+def _read_feedback(fb_path: Path) -> dict[str, Any]:
+    if not fb_path.is_file():
+        return {"entries": []}
+    try:
+        data = json.loads(fb_path.read_text(encoding="utf-8"))
+        entries = data.get("entries")
+        if isinstance(entries, list):
+            return {"entries": entries}
+    except Exception:
+        pass
+    return {"entries": []}
+
+
+def list_feedback(*, path: Path | None = None) -> list[dict[str, Any]]:
+    """Return stored operator feedback entries, newest first."""
+    goals_path = path or default_goals_path()
+    data = _read_feedback(feedback_path_for(goals_path))
+    entries = [item for item in data["entries"] if isinstance(item, dict)]
+    return list(reversed(entries))
+
+
+def record_feedback(entry: dict[str, Any], *, path: Path | None = None) -> dict[str, Any]:
+    """Persist an operator feedback signal (dismiss, approve, learn_rule) for future triage."""
+    goals_path = path or default_goals_path()
+    fb_path = feedback_path_for(goals_path)
+    data = _read_feedback(fb_path)
+    record = {
+        "sender": str(entry.get("sender") or "").strip().lower()[:160],
+        "action": str(entry.get("action") or "dismiss").strip().lower()[:40],
+        "category": str(entry.get("category") or "").strip()[:80],
+        "note": str(entry.get("note") or "").strip()[:200],
+        "at": str(entry.get("at") or datetime.now(timezone.utc).isoformat()),
+    }
+    data["entries"].append(record)
+    data["entries"] = data["entries"][-_FEEDBACK_CAP:]
+    fb_path.parent.mkdir(parents=True, exist_ok=True)
+    temp = fb_path.with_name(f"{fb_path.name}.{uuid.uuid4().hex}.tmp")
+    temp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    temp.replace(fb_path)
+    fb_path.chmod(0o600)
+    return record
+
+
 def enqueue_wake(
     goal: dict[str, Any],
     *,
@@ -706,10 +756,59 @@ def enqueue_wake(
         )
     title = str(goal.get("title") or "goal").strip()[:80]
     intent = str(goal.get("intent") or "").strip()[:_MAX_INTENT]
+    mode = get_autonomy_mode(path=path)
+    try:
+        policy = get_email_policy()
+    except Exception:
+        policy = {}
+
+    policy_parts: list[str] = []
+    for key, label in (
+        ("whitelist", "Whitelist"),
+        ("direct_trash", "Direct Trash"),
+        ("auto_archive", "Auto-Archive"),
+        ("misaddressed", "Misaddressed"),
+    ):
+        items = policy.get(key) or []
+        if items:
+            policy_parts.append(f"{label}: {', '.join(str(x) for x in items[:12])}")
+    policy_block = (
+        "Active email policy (" + "; ".join(policy_parts) + ").\n"
+        if policy_parts
+        else ""
+    )
+
+    wake_tools = list(tools)
+    if mode == "observer":
+        mode_instruction = (
+            "Delegation mode: OBSERVER (strictly read-only). Observe and summarize only; "
+            "do not execute or stage mutating mailbox changes."
+        )
+    elif mode == "guardian":
+        if "gmail_mailbox_stats" in wake_tools and "gmail_burndown_sweep" not in wake_tools:
+            wake_tools.append("gmail_burndown_sweep")
+            mode_instruction = (
+                "Delegation mode: GUARDIAN. You are authorized to run one safe "
+                "`gmail_burndown_sweep(target_unread=500, max_batches=3, exclude_github=True)` "
+                "to clear known policy noise before writing your executive briefing."
+            )
+        else:
+            mode_instruction = (
+                "Delegation mode: GUARDIAN. Summarize findings and highlight any policy actions taken."
+            )
+    else:
+        mode_instruction = (
+            "Delegation mode: CO-PILOT. Stage recommendations for operator approval; "
+            "you may propose 1-click policy additions using exact lines like "
+            "`+ Direct Trash: <sender>` or `+ Whitelist: <sender>`."
+        )
+
     conversation = Conversation.new(agent="personal", title=f"Steward: {title}")
     store.put_conversation(conversation)
     objective = (
         f"Standing goal: {title}\n{intent}\n"
+        f"{policy_block}"
+        f"{mode_instruction}\n"
         "Instructions: Query 1 or 2 relevant read tools (e.g. web_search or gmail_search) to gather current information. "
         "Once you inspect the observation, immediately return FINAL with a concise, well-structured executive briefing summarizing your findings and any items needing operator attention. "
         "Do not repeat tool calls or loop."
@@ -723,7 +822,7 @@ def enqueue_wake(
         backend=backend,
         budget=RunBudget(max_steps=_WAKE_STEPS, max_time_seconds=180),
     )
-    run.tool_ceiling = list(tools)
+    run.tool_ceiling = wake_tools
     run.steward_goal_id = str(goal.get("id") or "")
     mcp_sids = goal.get("mcp_server_ids")
     if not isinstance(mcp_sids, list):
@@ -867,14 +966,17 @@ __all__ = [
     "default_goals_path",
     "default_email_policy_path",
     "enqueue_wake",
+    "feedback_path_for",
     "get_autonomy_mode",
     "get_email_policy",
     "get_goal",
     "list_activity",
+    "list_feedback",
     "list_goals",
     "mark_due",
     "note_wake_finished",
     "pause_goal",
+    "record_feedback",
     "resume_goal",
     "save_email_policy",
     "set_autonomy_mode",

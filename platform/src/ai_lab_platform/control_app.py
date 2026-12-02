@@ -2866,6 +2866,183 @@ def create_control_app(
         _gate(request, authorization)
         return {"ok": True, "goals": list_goals(path=_steward_path())}
 
+    @app.get("/v1/steward/action-tray")
+    def get_steward_action_tray(
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        """Compute live actionable items for the Steward Daily Decision & Action Tray plus homelab health."""
+        _gate(request, authorization)
+        import os
+        import urllib.request
+
+        items: list[dict[str, Any]] = []
+        health: dict[str, Any] = {
+            "control_plane": {"ok": True, "label": "Control Plane"},
+            "postgres": {"ok": bool(settings.database_url), "label": "Postgres"},
+            "ollama": {"ok": False, "label": "Studio Ollama"},
+            "qdrant": {"ok": False, "label": "Qdrant"},
+        }
+
+        ollama_url = getattr(settings, "studio_ollama_url", None) or os.environ.get("STUDIO_OLLAMA_URL", "")
+        if ollama_url:
+            try:
+                req = urllib.request.Request(ollama_url.rstrip("/") + "/api/tags")
+                with urllib.request.urlopen(req, timeout=1.5) as resp:
+                    health["ollama"]["ok"] = resp.status == 200
+            except Exception:
+                health["ollama"]["ok"] = False
+
+        qdrant_url = getattr(settings, "qdrant_url", None) or os.environ.get("QDRANT_URL", "")
+        if qdrant_url:
+            try:
+                req = urllib.request.Request(qdrant_url.rstrip("/") + "/healthz")
+                with urllib.request.urlopen(req, timeout=1.5) as resp:
+                    health["qdrant"]["ok"] = resp.status == 200
+            except Exception:
+                health["qdrant"]["ok"] = False
+
+        # Live Gmail actionable counts (skip gracefully if unauthenticated or offline)
+        try:
+            from .gmail import GmailClient
+
+            client = GmailClient()
+            if client.has_token():
+                def _count_query(q: str) -> int:
+                    res = client._api_request("messages", params={"q": q, "maxResults": 100})
+                    return len(res.get("messages") or [])
+
+                promo_q = "label:INBOX category:promotions older_than:2d -humble -eero -experian -marriott -securly -from:notifications@github.com -from:github.com"
+                promo_cnt = _count_query(promo_q)
+                social_cnt = _count_query("label:INBOX from:linkedin.com")
+                mis_cnt = _count_query('label:INBOX ("Shawn Gerhart" OR "realtor" OR "MLS" OR "mortgage closing")')
+
+                if promo_cnt > 0:
+                    items.append({
+                        "id": "action-card-retail",
+                        "kind": "sweep",
+                        "badge": "SWEEP · CLEANUP",
+                        "meta": f"{promo_cnt}{'+' if promo_cnt >= 100 else ''} threads",
+                        "title": "Sweep Stale Promotions",
+                        "description": "Clean non-whitelisted promos older than 2 days. Keeps Humble Bundle, Eero, Experian, Marriott, Securly, and GitHub.",
+                        "button_label": "🗑️ Sweep 50 Promos to Trash",
+                        "action": "sweep_retail",
+                    })
+                if social_cnt > 0:
+                    items.append({
+                        "id": "action-card-social",
+                        "kind": "family",
+                        "badge": "SOCIAL · ARCHIVE",
+                        "meta": f"{social_cnt}{'+' if social_cnt >= 100 else ''} threads",
+                        "title": "Archive LinkedIn Alerts",
+                        "description": "Bulk archive LinkedIn job alerts and digests from Primary Inbox into All Mail.",
+                        "button_label": "📁 Archive LinkedIn Alerts",
+                        "action": "archive_social",
+                    })
+                if mis_cnt > 0:
+                    items.append({
+                        "id": "action-card-misaddressed",
+                        "kind": "sweep",
+                        "badge": "MISADDRESSED · ARCHIVE",
+                        "meta": f"{mis_cnt}{'+' if mis_cnt >= 100 else ''} threads",
+                        "title": "Misaddressed Mail Triage",
+                        "description": "Archive stray emails sent to other individuals (e.g. Shawn Gerhart, realtor & escrow alerts) to All Mail.",
+                        "button_label": "👤 Filter Misaddressed Threads",
+                        "action": "archive_misaddressed",
+                    })
+                if promo_cnt >= 25 or social_cnt >= 25:
+                    items.insert(0, {
+                        "id": "action-card-burndown",
+                        "kind": "burndown",
+                        "badge": "🔥 AUTONOMOUS BURNDOWN",
+                        "meta": "Target: <500",
+                        "title": "Autonomous Backlog Burndown",
+                        "description": "Rapid batch sweep across stale promos (>2d), social noise, and direct trash while protecting VIPs and GitHub.",
+                        "button_label": "⚡ Rapid Burndown (Sweep 1,000)",
+                        "action": "burndown",
+                    })
+
+                # Proactive rule-learning: inspect up to 15 unread promos/updates not yet in policy or feedback
+                try:
+                    import re
+                    from collections import Counter
+                    from email.utils import parseaddr
+                    from .steward import get_email_policy, list_feedback
+
+                    policy = get_email_policy()
+                    known_tokens = {
+                        str(x).strip().lower()
+                        for key in ("whitelist", "direct_trash", "auto_archive", "misaddressed")
+                        for x in (policy.get(key) or [])
+                        if str(x).strip()
+                    }
+                    known_tokens.update({"github.com", "notifications@github.com", "linkedin.com", "facebookmail.com"})
+                    feedback_senders = {
+                        str(fb.get("sender") or "").strip().lower()
+                        for fb in list_feedback(path=_steward_path())
+                        if str(fb.get("sender") or "").strip()
+                    }
+
+                    threads = client.search_threads(
+                        "is:unread label:INBOX (category:promotions OR category:updates)",
+                        limit=15,
+                    )
+                    counts: Counter[str] = Counter()
+                    samples: dict[str, str] = {}
+                    for th in threads:
+                        msgs = th.get("messages") or []
+                        raw_from = str(
+                            (msgs[-1].get("from") if msgs else None) or th.get("from") or ""
+                        ).strip()
+                        _, addr = parseaddr(raw_from)
+                        addr = (addr or raw_from).strip().lower()
+                        if "@" not in addr:
+                            continue
+                        domain = addr.split("@", 1)[-1].strip("> ")
+                        if not domain:
+                            continue
+                        if any(tok in addr or tok in domain for tok in known_tokens):
+                            continue
+                        if domain in feedback_senders or addr in feedback_senders:
+                            continue
+                        counts[domain] += 1
+                        if domain not in samples:
+                            samples[domain] = str(th.get("subject") or "(no subject)")[:64]
+
+                    for domain, cnt in counts.most_common(2):
+                        slug = re.sub(r"[^a-z0-9]+", "-", domain).strip("-") or "sender"
+                        items.append({
+                            "id": f"action-card-learn-{slug}",
+                            "kind": "learn",
+                            "badge": "🧠 LEARN RULE",
+                            "meta": f"{cnt} unread" if cnt > 1 else "Inbox promo/update",
+                            "title": f"Teach rule for {domain}",
+                            "description": f"Steward spotted unread mail from {domain} (e.g. \"{samples.get(domain, '')}\"). Auto-trash or whitelist future mail?",
+                            "sender_token": domain,
+                            "category": "promotions/updates",
+                            "action": "learn_rule",
+                        })
+                except Exception:
+                    pass
+        except Exception:
+            pass
+
+        # Surface degraded homelab services if any
+        degraded = [v["label"] for v in health.values() if not v["ok"]]
+        if degraded:
+            items.append({
+                "id": "action-card-health",
+                "kind": "urgent",
+                "badge": "LAB · HEALTH",
+                "meta": f"{len(degraded)} degraded",
+                "title": "Homelab Service Check",
+                "description": f"Unreachable service(s): {', '.join(degraded)}. Ask Chief of Staff to inspect logs.",
+                "button_label": "🛠️ Inspect in Chief of Staff",
+                "action": "inspect_health",
+            })
+
+        return {"ok": True, "items": items, "health": health}
+
     @app.post("/v1/steward/goals")
     def post_steward_goal(
         request: Request,
@@ -2994,6 +3171,20 @@ def create_control_app(
             return {"ok": True, "mode": saved}
         except StewardError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.post("/v1/steward/feedback")
+    def post_steward_feedback_endpoint(
+        request: Request,
+        payload: dict[str, Any],
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        _gate(request, authorization)
+        from .steward import record_feedback
+
+        if not isinstance(payload, dict):
+            raise HTTPException(status_code=400, detail="feedback payload must be an object")
+        entry = record_feedback(payload, path=_steward_path())
+        return {"ok": True, "entry": entry}
 
     @app.get("/v1/steward/policy")
     def get_steward_policy_endpoint(
